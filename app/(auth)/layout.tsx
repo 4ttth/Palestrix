@@ -1,5 +1,3 @@
-import "@fontsource-variable/schibsted-grotesk";
-import "@fontsource-variable/jetbrains-mono";
 import "@/components/site/site.css";
 import { DotField } from "@/components/site/dot-field";
 

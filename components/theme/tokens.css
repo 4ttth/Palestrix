@@ -1,121 +1,67 @@
 /*
- * PalestrIX locked theme. One theme for every surface: marketing, auth, product, admin.
+ * PalestrIX theme. One world for every surface: the public site (components/site/site.css)
+ * and the product, admin and teacher screens below share these values.
  *
- * Locks (do not fork these per page):
- *  - Accent: calm electric blue. Used for CTAs, links, focus rings. Nothing else is blue.
- *  - Gamification: amber, reserved for Palestras (currency) and streaks.
- *  - Instance lifecycle states: pastel semantic pairs (provisioning / running / stopped / expired).
- *  - Radius scale: cards 12px, inputs 8px, primary CTAs pill.
- *  - Type: Geist Sans for UI and display, Geist Mono for all technical data
+ *  - Ground: graphite ink, dark only. Students work here beside a terminal, often late, in
+ *    labs with the lights down; the public site set the same expectation.
+ *  - Accent: electric periwinkle. CTAs, links, focus rings, the current nav item. Nothing else.
+ *  - Palestras: amber, reserved for the currency and streaks.
+ *  - Instance lifecycle: four state pairs (provisioning cyan, running green, stopped steel,
+ *    expired rose), each readable at 4.5:1 on its own soft ground.
+ *  - Type: Schibsted Grotesk for UI and display; JetBrains Mono only for technical data
  *    (IPs, ports, hashes, timers, scores, log lines).
- *  - Mode: auto (prefers-color-scheme), overridable with [data-theme="light" | "dark"].
+ *  - Shape: cards 14px, inputs 10px, primary CTAs pill.
  */
 
 :root {
-  color-scheme: light;
-
-  --background: #f6f6f7;
-  --surface: #fcfcfd;
-  --surface-2: #efeff2;
-  --foreground: #131316;
-  --muted: #63636e;
-  --border: #e2e2e6;
-  --ring: #2f6fe0;
-
-  --accent: #2f6fe0;
-  --accent-foreground: #fcfcfd;
-  --accent-soft: #e8effc;
-
-  --danger: #b3243f;
-  --danger-foreground: #fdfcfc;
-
-  --state-provisioning-bg: #e3f1fb;
-  --state-provisioning-fg: #14639e;
-  --state-running-bg: #ddf3e7;
-  --state-running-fg: #13744c;
-  --state-stopped-bg: #e7e7ea;
-  --state-stopped-fg: #56565f;
-  --state-expired-bg: #fbe5e9;
-  --state-expired-fg: #a92742;
-
-  --palestras-bg: #f8ecd3;
-  --palestras-fg: #7c5410;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-
-    --background: #0d0d10;
-    --surface: #141419;
-    --surface-2: #1b1b22;
-    --foreground: #ebebf0;
-    --muted: #9c9ca8;
-    --border: #26262e;
-    --ring: #6f97ee;
-
-    --accent: #6f97ee;
-    --accent-foreground: #0d0d10;
-    --accent-soft: #172239;
-
-    --danger: #e2607b;
-    --danger-foreground: #160609;
-
-    --state-provisioning-bg: #102438;
-    --state-provisioning-fg: #7cb8e8;
-    --state-running-bg: #0d2a1e;
-    --state-running-fg: #57c795;
-    --state-stopped-bg: #222229;
-    --state-stopped-fg: #9c9ca8;
-    --state-expired-bg: #341721;
-    --state-expired-fg: #e88aa0;
-
-    --palestras-bg: #2b2110;
-    --palestras-fg: #dfaf54;
-  }
-}
-
-[data-theme="dark"] {
   color-scheme: dark;
 
-  --background: #0d0d10;
-  --surface: #141419;
-  --surface-2: #1b1b22;
-  --foreground: #ebebf0;
-  --muted: #9c9ca8;
-  --border: #26262e;
-  --ring: #6f97ee;
+  --background: #07080b;
+  --surface: #0c0e13;
+  --surface-2: #12151c;
+  --surface-3: #1a1e28;
+  --foreground: #e9ebf1;
+  --muted: #a1a8b8;
+  --faint: #7a8296;
+  --border: #222734;
+  --border-strong: #323a4d;
+  --ring: #8f9bff;
 
-  --accent: #6f97ee;
-  --accent-foreground: #0d0d10;
-  --accent-soft: #172239;
+  --accent: #8f9bff;
+  --accent-hover: #aab3ff;
+  --accent-foreground: #0a0b12;
+  --accent-soft: #171b33;
 
-  --danger: #e2607b;
+  --danger: #f2698c;
   --danger-foreground: #160609;
 
-  --state-provisioning-bg: #102438;
-  --state-provisioning-fg: #7cb8e8;
-  --state-running-bg: #0d2a1e;
-  --state-running-fg: #57c795;
-  --state-stopped-bg: #222229;
-  --state-stopped-fg: #9c9ca8;
-  --state-expired-bg: #341721;
-  --state-expired-fg: #e88aa0;
+  --state-provisioning-bg: #0e2531;
+  --state-provisioning-fg: #5cc9ef;
+  --state-running-bg: #0b271d;
+  --state-running-fg: #3fdc98;
+  --state-stopped-bg: #1a1e28;
+  --state-stopped-fg: #9aa1b2;
+  --state-expired-bg: #2c1420;
+  --state-expired-fg: #f2698c;
 
-  --palestras-bg: #2b2110;
-  --palestras-fg: #dfaf54;
+  --palestras-bg: #2a2110;
+  --palestras-fg: #f4b544;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-ring: var(--ring);
 
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-soft: var(--accent-soft);
 
@@ -134,12 +80,11 @@
   --color-palestras: var(--palestras-fg);
   --color-palestras-soft: var(--palestras-bg);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Mono", monospace;
+  --font-sans: "Schibsted Grotesk Variable", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
 
-  /* Shape Consistency Lock: cards 12px, inputs 8px, CTAs pill (rounded-full). */
-  --radius-card: 0.75rem;
-  --radius-input: 0.5rem;
+  --radius-card: 0.875rem;
+  --radius-input: 0.625rem;
 
   --ease-swift: cubic-bezier(0.16, 1, 0.3, 1);
 }

@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { START_PATH_KEY } from "@/components/site/data";
+import { Glyph, PATHS, START_PATH_KEY, type PathKey } from "@/components/site/data";
 import { useRouter } from "next/navigation";
 import { CheckCircle, Circle, Lock, RocketLaunch, SealCheck } from "@phosphor-icons/react";
 import { Topbar } from "@/components/shell/topbar";
@@ -25,6 +25,9 @@ import { useSession } from "@/lib/api/session";
 import { Markdown } from "@/components/ui/markdown";
 import { useToast } from "@/components/ui/toast";
 import type { InstanceOut, ModuleDetailOut, ModuleOut, PathOut } from "@/lib/api/types";
+
+/* Academy path slug -> its drawn glyph (shared with the public site). */
+const PATH_GLYPH: Record<string, PathKey> = Object.fromEntries(PATHS.map((p) => [p.slug, p.key]));
 
 type ModuleState = "done" | "current" | "locked";
 
@@ -205,10 +208,15 @@ export function AcademyView() {
             const done = modules.filter((m) => m.completed).length;
             const certified = modules.length > 0 && done === modules.length;
             return (
-              <Card key={path.slug}>
+              <Card key={path.slug} className={path.slug === selected ? "border-accent/50 bg-accent-soft/40" : undefined}>
                 <CardHeader>
                   <div className="flex items-start justify-between gap-2">
-                    <CardTitle>{path.title}</CardTitle>
+                    <div className="flex items-center gap-3">
+                      {PATH_GLYPH[path.slug] && (
+                        <Glyph k={PATH_GLYPH[path.slug]} size={30} className={path.slug === selected ? "text-accent" : "text-muted"} />
+                      )}
+                      <CardTitle>{path.title}</CardTitle>
+                    </div>
                     {certified && (
                       <Badge variant="running">
                         <SealCheck size={13} weight="fill" />

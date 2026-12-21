@@ -14,7 +14,7 @@ const Select = React.forwardRef<
   <span className={cn("relative inline-flex w-full", className)}>
     <select
       ref={ref}
-      className="h-9 w-full cursor-pointer appearance-none rounded-(--radius-input) border border-border bg-surface pl-3 pr-8 text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+      className="h-9 w-full cursor-pointer appearance-none rounded-(--radius-input) border border-border-strong bg-surface hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/20 pl-3 pr-8 text-[13px] text-foreground disabled:cursor-not-allowed disabled:opacity-50"
       {...props}
     >
       {children}

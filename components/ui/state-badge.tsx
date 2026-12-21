@@ -33,7 +33,7 @@ export function StateBadge({
 }) {
   const moving = IN_FLIGHT.has(state);
   return (
-    <Badge variant={state} className={cn("gap-1.5", className)}>
+    <Badge variant={state} className={cn("gap-1.5 font-mono uppercase tracking-wider", className)}>
       <span className="relative flex size-1.5" aria-hidden>
         {moving && (
           // The expanding ring, behind the dot. aria-hidden on the wrapper:

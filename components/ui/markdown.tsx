@@ -110,7 +110,7 @@ export function Markdown({ source }: { source: string }) {
       blocks.push(
         <blockquote
           key={key++}
-          className="border-l-2 border-accent/50 pl-3.5 text-muted"
+          className="border-l border-border-strong pl-4 text-muted"
         >
           {inline(buf.join(" "), `q${key}`)}
         </blockquote>

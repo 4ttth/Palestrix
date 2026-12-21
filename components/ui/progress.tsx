@@ -22,10 +22,10 @@ function Progress({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={label}
-      className={cn("h-1.5 w-full rounded-full bg-surface-2", className)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-3", className)}
     >
       <div
-        className="h-full rounded-full bg-accent transition-[width] duration-300 ease-[var(--ease-swift)]"
+        className="plx-fill h-full rounded-full bg-accent transition-[width] duration-300 ease-[var(--ease-swift)]"
         style={{ width: `${clamped}%` }}
       />
     </div>
