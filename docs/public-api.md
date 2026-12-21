@@ -23,10 +23,13 @@ the account that issued it.
 ```
 /api/v1/auth          register, login, WebAuthn ceremonies, sessions
 /api/v1/users         profiles, roles (admin), handles
-/api/v1/courses       courses, enrollment, assignments, submissions, grades
+/api/v1/courses       courses, enrollment, assignments, submissions, grades,
+                      assignment pages (attachments, questions, answers,
+                      turn-in, per-answer grading), student deadlines
 /api/v1/academy       paths, modules, completion, certification state
 /api/v1/labs          lab templates (teacher publishing, incl. archives)
 /api/v1/grading       automated-checking rubrics (schemes, weights, win files)
+/api/v1/authoring     teacher lab authoring: sessions, captures, candidates, save
 /api/v1/instances     ephemeral instances: launch, state, extend, destroy, grade
 /api/v1/gamification  Palestras ledger, balances, streaks, leaderboards
 /api/v1/community     writeups, comments, votes, community score

@@ -1,8 +1,12 @@
 # Roadmap: teacher authoring, courses, and the student dashboard
 
 Design captured 2026-09-25 from a review of the live platform; turned into an
-**execution plan** the same day by reading the code it has to change. Nothing
-here is built yet.
+**execution plan** the same day by reading the code it has to change.
+
+**Status: Built** (M1-M10, 2026-12-22), with owner actions still open: run
+the `debian12-author` recipe against the real cluster, replace the synthetic
+`ausearch` fixture with a real capture, and decide how command items treat
+`sudo` (PLAN.md progress log, M6).
 
 **If you are the model building this:** read §0 first, then work the
 milestones in §4 in order. Each milestone is one reviewable PR-sized unit with
@@ -592,7 +596,7 @@ in `test_orchestration.py`:
   cluster documented in the PR (screenshots via the `run` skill if a cluster is
   unavailable, using the demo provider for the non-Proxmox parts).
 
-### [ ] M10 — Docs and ledger
+### [x] M10 — Docs and ledger
 
 - `docs/managing-courses-and-users.md`: assignment pages, questions,
   attachments, deadlines.

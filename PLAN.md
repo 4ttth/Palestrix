@@ -477,6 +477,18 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Roadmap M10: docs and ledger
+
+- managing-courses-and-users.md: assignment pages, questions, attachments,
+  per-answer grading, legacy behaviour, the Due soon dashboard, API examples;
+  limitations list notes choice questions are all-or-nothing checkboxes.
+- automated-checking.md: authored labs, `target_percent`, command checks
+  (D4), the no-root rule (D7), the fail-closed provider case, and the new
+  endpoints. rbac-matrix.md and public-api.md list the new routes. README's
+  status table gains the block; the roadmap's status line now says Built,
+  naming what is still open for the owner.
+- Backend: 231 passed (README updated from the stale 101).
+
 ### 2026-12-22 — Authoring roadmap M9: the authoring frontend
 
 - `/labs/author`: what authoring is, the six steps, "New session" (title,

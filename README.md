@@ -21,8 +21,9 @@ this codebase and that paper disagree, the paper wins.
 
 ## Status
 
-All eight development increments are functionally built and the backend suite
-passes **101 tests**. What remains is the evaluation apparatus the study
+All eight development increments are functionally built, plus the
+assignment-page and lab-authoring block ([roadmap](docs/roadmap-authoring-and-courses.md)),
+and the backend suite passes **231 tests**. What remains is the evaluation apparatus the study
 requires — a Track A performance harness and the ISO/IEC 25010 questionnaire —
 neither of which exists yet. See [PLAN.md §6](PLAN.md).
 
@@ -36,6 +37,7 @@ neither of which exists yet. See [PLAN.md §6](PLAN.md).
 | 6 | Feature surfaces wired to the versioned API | Built |
 | 7 | Malware sandbox: static pre-analysis, ATT&CK verdict, sealed storage | Built |
 | 8 | Multitenancy, hardening, and Canvas LTI 1.3 | Built |
+| — | Assignment pages, student deadlines, teacher VM lab authoring ([roadmap](docs/roadmap-authoring-and-courses.md)) | Built; authoring image unreviewed on hardware |
 | — | **Track A performance harness** | **Not started** |
 | — | **ISO/IEC 25010 instrument** | **Not started** |
 | — | **VirtualBox demo adapter** (low-spec demo path) | **Not started** |
