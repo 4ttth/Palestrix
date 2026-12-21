@@ -431,6 +431,8 @@ class GradingSchemeOut(ORMModel):
     kind: str
     status: str
     analysis: dict = {}
+    target_percent: int = 100
+    source: str = "upload"
     items: list[RubricItemOut] = []
     created_at: datetime
     published_at: datetime | None = None

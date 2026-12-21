@@ -101,6 +101,10 @@ export function AssignmentView({ courseId, assignmentId }: { courseId: string; a
   const base = `/api/v1/courses/${courseId}/assignments/${assignmentId}` as const;
   const page = useApi<AssignmentPageOut>(base);
   const [editing, setEditing] = useState(false);
+  // ?edit=1 opens straight into the editor (e.g. from lab authoring's "use in an assignment").
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("edit") === "1") setEditing(true);
+  }, []);
 
   const title = page.data?.assignment.title ?? "Assignment";
   return (

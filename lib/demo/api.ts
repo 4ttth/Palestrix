@@ -5,6 +5,7 @@
  */
 
 import type {
+  AuthoringCandidate, AuthoringSaveIn, AuthoringSessionOut,
   AnswerOut, AssignmentPageOut, QuestionIn, QuestionOut, SubmissionDetailOut,
   ChallengeOut, CommentOut, FlagResultOut, InstanceOut, InstanceState, Role, SandboxReportOut, UserOut, WriteupOut,
 } from "@/lib/api/types";
@@ -149,6 +150,60 @@ on("GET", /^\/instances\/([^/]+)\/grading$/, (m) => ({ ...F.GRADING, result: F.G
 on("POST", /^\/instances\/([^/]+)\/grade$/, (m) => ({ ...F.GRADING.result!, id: "gc-new", instance_id: m[1]!, created_at: new Date().toISOString() }));
 
 // courses
+
+// lab authoring (roadmap M9): one sample session that walks through every step in memory
+const AUTHOR_CANDIDATES: AuthoringCandidate[] = [
+  { id: "c-file-1", kind: "file", change: "added", path: "/home/student/hello.txt", sha256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", size: 6 },
+  { id: "c-file-2", kind: "file", change: "changed", path: "/etc/ssh/sshd_config", sha256: "9a3f8c0e71b2d45a6f0c1e2b3d4c5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7", size: 3264 },
+  { id: "c-file-3", kind: "file", change: "deleted", path: "/etc/insecure-tool.conf", sha256: null, size: 211 },
+  { id: "c-cmd-1", kind: "command", argv: ["cat", "hello.txt"] },
+  { id: "c-cmd-2", kind: "command", argv: ["ping", "-c1", "192.168.1.1"] },
+  { id: "c-cmd-3", kind: "command", argv: ["grep", "-c", "Failed password", "/var/log/auth.log"] },
+];
+let authorSession: AuthoringSessionOut | null = null;
+function demoAuthor(): AuthoringSessionOut {
+  if (me().role === "student") throw new DemoError(403, "Lab authoring is for teachers.");
+  return (authorSession ??= {
+    id: "demo-author-1", owner_id: me().id, title: "Harden SSH on a web server", base_template: "debian12-author",
+    state: "active", instance: { ...S().instances[0]!, id: "author-4821", template_title: "Authoring base (debian12-author)", expires_at: null },
+    idle_snapshot: null, has_unsolved: true, has_solved: true, lab_template_id: null, scheme_id: null,
+    last_active_at: new Date().toISOString(), created_at: new Date(Date.now() - 3 * 3600_000).toISOString(),
+  });
+}
+on("GET", /^\/authoring\/sessions$/, () => [demoAuthor()]);
+on("POST", /^\/authoring\/sessions$/, () => demoAuthor());
+on("GET", /^\/authoring\/sessions\/([^/]+)$/, () => demoAuthor());
+on("POST", /^\/authoring\/sessions\/([^/]+)\/heartbeat$/, () => demoAuthor());
+on("POST", /^\/authoring\/sessions\/([^/]+)\/resume$/, () => Object.assign(demoAuthor(), { state: "active" }));
+on("POST", /^\/authoring\/sessions\/([^/]+)\/capture\/unsolved$/, () => Object.assign(demoAuthor(), { has_unsolved: true, has_solved: false }));
+on("POST", /^\/authoring\/sessions\/([^/]+)\/capture\/solved$/, () => Object.assign(demoAuthor(), { has_solved: true }));
+on("POST", /^\/authoring\/sessions\/([^/]+)\/reset-to-unsolved$/, () => Object.assign(demoAuthor(), { has_solved: false }));
+on("GET", /^\/authoring\/sessions\/([^/]+)\/candidates$/, () => (demoAuthor().has_solved ? AUTHOR_CANDIDATES : []));
+on("GET", /^\/authoring\/sessions\/([^/]+)\/candidates\/([^/]+)\/content$/, (m) => {
+  const c = AUTHOR_CANDIDATES.find((x) => x.id === m[2]);
+  if (!c) throw new DemoError(404, "no such candidate");
+  if (c.kind === "command") return { id: c.id, kind: c.kind, argv: c.argv };
+  if (c.change === "deleted") return { id: c.id, kind: c.kind, path: c.path, change: c.change, size: c.size, text: null, binary: false, note: "deleted by the solve" };
+  return { id: c.id, kind: c.kind, path: c.path, change: c.change, size: c.size, sha256: c.sha256, binary: false,
+    text: c.path.endsWith("hello.txt") ? "hello\n" : "PermitRootLogin no\nPasswordAuthentication no\n" };
+});
+let demoTarget = 100;
+on("POST", /^\/authoring\/sessions\/([^/]+)\/save$/, (_m, b) => {
+  demoTarget = ((b as AuthoringSaveIn)?.selected ?? []).reduce((t, s) => t + s.weight_percent, 0);
+  return Object.assign(demoAuthor(), { state: "saved", lab_template_id: "t-authored-demo", scheme_id: "gs-authored-demo" });
+});
+on("DELETE", /^\/authoring\/sessions\/([^/]+)$/, () => {
+  authorSession = null;
+  return undefined;
+});
+on("GET", /^\/grading\/schemes\/gs-authored-demo$/, () => ({
+  id: "gs-authored-demo", lab_template_id: "t-authored-demo", kind: "diff", status: "draft", analysis: {}, items: [],
+  created_at: new Date().toISOString(), published_at: null, target_percent: demoTarget, source: "authored",
+}));
+on("POST", /^\/grading\/schemes\/gs-authored-demo\/publish$/, () => {
+  throw new DemoError(400, "Publishing is read-only in this demo.");
+});
+
 on("GET", /^\/courses$/, () => F.COURSES);
 on("GET", /^\/courses\/deadlines$/, () => {
   if (me().role !== "student") throw new DemoError(403, "deadlines are a student view");

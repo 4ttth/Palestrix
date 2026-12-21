@@ -543,6 +543,8 @@ export type GradingSchemeOut = {
   lab_template_id: string;
   kind: "diff" | "winfile";
   status: "draft" | "published";
+  target_percent?: number;
+  source?: "upload" | "authored";
   analysis: {
     differences?: number;
     changes?: { path: string; change: "added" | "modified" | "removed" }[];
@@ -681,4 +683,51 @@ export interface DeadlineOut {
   status: string;
   state: DeadlineState;
   grade: number | null;
+}
+
+// -- lab authoring (roadmap M6-M9) -----------------------------------------------
+
+export type AuthoringState = "provisioning" | "active" | "idle_stopped" | "saving" | "saved" | "failed";
+
+export interface AuthoringSessionOut {
+  id: string;
+  owner_id: string;
+  title: string;
+  base_template: string;
+  state: AuthoringState;
+  instance: InstanceOut | null;
+  idle_snapshot: string | null;
+  has_unsolved: boolean;
+  has_solved: boolean;
+  lab_template_id: string | null;
+  scheme_id: string | null;
+  last_active_at: string;
+  created_at: string;
+}
+
+export type AuthoringCandidate =
+  | { id: string; kind: "file"; change: "added" | "changed" | "deleted"; path: string; sha256: string | null; size: number }
+  | { id: string; kind: "command"; argv: string[]; first_serial?: number | null };
+
+export interface CandidateContentOut {
+  id: string;
+  kind: "file" | "command";
+  path?: string;
+  change?: string;
+  size?: number | null;
+  sha256?: string | null;
+  text?: string | null;
+  binary?: boolean;
+  note?: string;
+  argv?: string[];
+}
+
+export interface AuthoringSaveIn {
+  title: string;
+  name: string;
+  selected: { candidate_id: string; weight_percent: number; argv?: string[]; match?: "subset" | "exact" }[];
+  cpu: number;
+  ram_gb: number;
+  ttl_minutes_default: number;
+  ttl_minutes_max: number;
 }

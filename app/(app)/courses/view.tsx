@@ -297,6 +297,15 @@ export function CoursesView() {
                   course={selected}
                   onChanged={() => void courses.refetch()}
                 />
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Author a VM lab</CardTitle>
+                    <CardDescription>Build a lab by doing it in a VM: the files you change and the commands you run become the rubric.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Link href="/labs/author" className="text-sm font-medium text-accent hover:underline">Open lab authoring →</Link>
+                  </CardContent>
+                </Card>
                 <AutogradePanel />
                 <CanvasPanel course={selected} />
               </div>

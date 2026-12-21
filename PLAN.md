@@ -477,6 +477,34 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Authoring roadmap M9: the authoring frontend
+
+- `/labs/author`: what authoring is, the six steps, "New session" (title,
+  optional noVNC desktop), and the caller's sessions with their state.
+- `/labs/author/[id]`: a progress stepper (Prepare -> Capture unsolved ->
+  Solve -> Capture solved -> Build the rubric -> Save), the VM panel
+  (connection line, `ConnectHelp`, logs link, Resume / Reopen to revise,
+  Delete), capture controls (capture, retake, redo from unsolved, each with a
+  confirm where it discards work), the rubric builder (nothing ticked by
+  default; file rows expand to a lazy preview; command rows get an editable
+  token line with quote handling and a match mode; live total with "N% left
+  for quiz questions"), the Save form (title, template name, vCPU/RAM, TTLs),
+  and after Save: Publish rubric, and "use in an assignment" (pick a course;
+  creates a lab assignment with a lab question at the rubric's total plus a
+  quiz placeholder for the rest, then opens it with `?edit=1`).
+- Heartbeat every 5 minutes while the tab is visible; polls while a VM starts
+  or a save runs. `GradingSchemeOut` now carries `target_percent` and
+  `source`.
+- Entry points: a "Lab authoring" sidebar item (teacher, superadmin) and an
+  "Author a VM lab" card on the courses page.
+- Demo handlers walk a sample session through every step in the works export.
+- Verified: `tsc` clean; `build:works` exports `/labs/author` and the sample
+  session; clicked through in demo mode as a teacher (tick + weight, file
+  preview, Save, after-save panel). Backend 231 passed.
+- **Not verified:** against a real Proxmox cluster (no snapshot-capable
+  provider locally); the local seeded backend refuses a session with "needs a
+  VM provider that can snapshot", which is the designed answer.
+
 ### 2026-12-22 — Authoring roadmap M8: Save
 
 - `POST /authoring/sessions/{id}/save` (202): title, slug base `name`,

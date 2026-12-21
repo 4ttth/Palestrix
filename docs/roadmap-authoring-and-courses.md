@@ -571,7 +571,7 @@ in `test_orchestration.py`:
   weight mismatch → 422; re-save bumps the version.
 - **Done when:** suite green.
 
-### [ ] M9 — Authoring frontend
+### [x] M9 — Authoring frontend
 
 - `app/(app)/labs/author/page.tsx` (list + "new session") and
   `app/(app)/labs/author/[id]/page.tsx` (the session): stepper
