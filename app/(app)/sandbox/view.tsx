@@ -106,7 +106,7 @@ export function SandboxView() {
         )}
 
         <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <SubmitPanel
               disabled={notDeployed}
               maxMb={status.data?.max_sample_mb ?? 100}
@@ -125,7 +125,7 @@ export function SandboxView() {
             />
           </div>
 
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             {selectedReport ? (
               <ReportDetail
                 report={selectedReport}
@@ -513,7 +513,7 @@ function ReportDetail({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <Card
         className={
           report.verdict === "malicious"

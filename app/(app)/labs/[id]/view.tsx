@@ -193,7 +193,7 @@ export function LabView({ instanceId }: { instanceId: string }) {
         )}
 
         <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             {/* Console region: noVNC iframe mounts here for GUI labs */}
             <Card>
               <CardHeader>
@@ -276,7 +276,7 @@ export function LabView({ instanceId }: { instanceId: string }) {
             </Card>
           </div>
 
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <GradingCard instanceId={inst.id} running={running} />
             <Card>
               <CardHeader>

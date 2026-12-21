@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PalestrIX · Real machines, not slides</title>
+<link rel="preload" href="vendor/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="progress" aria-hidden="true"></div>
+
+<header>
+  <a class="brand" href="#" aria-label="PalestrIX home">
+    <svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <path d="M6 2.5H3.5a1 1 0 0 0-1 1v19a1 1 0 0 0 1 1H6M20 2.5h2.5a1 1 0 0 1 1 1v19a1 1 0 0 1-1 1H20"/>
+      <path d="M8 8l10 10M18 8L8 18" stroke="#8f9bff"/><circle cx="13" cy="13" r="2.2" fill="#07080b" stroke="#8f9bff"/>
+    </svg>
+    <span>Palestr<b>IX</b></span>
+  </a>
+  <nav aria-label="Primary"><a href="#life">Labs</a><a href="#academy">Academy</a><a href="#arena">Arena</a><a href="#infra">For schools</a></nav>
+  <div class="nav-right"><a href="signin.html">Sign in</a><a class="btn btn-primary btn-small" href="signup.html">Create account</a></div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="hero-copy">
+      <h1 id="hero-h" class="split">Real machines, <span class="soft">not slides.</span></h1>
+      <p class="lede fade-in">Every student gets an <strong>ephemeral lab</strong> on real hardware, a CTF arena, and a path to mastery, each class sealed in its own network. Built on open source, run on machines your school owns.</p>
+      <div class="hero-actions fade-in">
+        <a class="btn btn-primary" href="signup.html">Create your account
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+        <a class="link" href="#life">See a lab run, start to finish</a>
+      </div>
+    </div>
+    <div class="hero-map" role="img" aria-label="Live map of the range: three class networks, each isolated, with student labs running and outbound traffic blocked at the egress wall.">
+      <svg id="map" viewBox="0 0 900 640" preserveAspectRatio="xMinYMid meet"></svg>
+    </div>
+    <div class="telemetry mono" aria-hidden="true"><div class="track" id="ticker"></div></div>
+  </section>
+
+  <div class="spacer"></div>
+
+  <!-- LIFECYCLE -->
+  <section id="life" aria-labelledby="life-h">
+    <div class="life">
+      <div style="grid-column:1 / span 4">
+        <h2 id="life-h">One lab, <span class="soft">start to finish.</span></h2>
+        <ol class="life-steps" id="steps">
+          <li class="on"><b>Request</b><span>A student opens a lab. The job joins the class queue and is checked against its quota.</span></li>
+          <li><b>Provision</b><span>Proxmox clones a VM from the template, or Docker builds the container. Every log line streams to the browser.</span></li>
+          <li><b>Expose</b><span>The lab gets an address inside the class network, reached over SSH or a browser console.</span></li>
+          <li><b>Count down</b><span>A TTL clock runs where the student can see it. Extensions cost Palestras.</span></li>
+          <li><b>Reap</b><span>At zero the reaper destroys the instance and hands the quota back.</span></li>
+        </ol>
+      </div>
+      <div class="life-stage">
+        <div class="stage-head">
+          <span class="chip" id="chip" style="color:var(--prov)"><i></i><span id="chip-t">Queued</span></span>
+          <span class="mono" id="quota">quota 2 / 3 · hau-bscs-3a</span>
+        </div>
+        <svg id="vm" viewBox="0 0 640 400" aria-hidden="true">
+          <rect id="vm-ghost" x="40" y="20" width="560" height="300" rx="18" fill="none" stroke="#323a4d" stroke-width="1.4" stroke-dasharray="6 6"/>
+          <g id="vm-body" opacity="0">
+            <rect x="40" y="20" width="560" height="300" rx="18" fill="#0c0e13" stroke="#323a4d" stroke-width="1.4"/>
+            <text x="68" y="60" font-family="JetBrains Mono, monospace" font-size="13" fill="#a1a8b8">lab-3427 · log-triage</text>
+            <text x="572" y="60" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="13" fill="#7a8296">pve-node-02</text>
+          </g>
+          <g id="layers" font-family="JetBrains Mono, monospace" font-size="12.5">
+            <g class="layer" opacity="0"><rect x="68" y="246" width="504" height="46" rx="8" fill="#12151c" stroke="#222734"/><text x="88" y="274" fill="#a1a8b8">disk</text><text x="552" y="274" text-anchor="end" fill="#7a8296">linked clone of template 8001 · 20 GB</text></g>
+            <g class="layer" opacity="0"><rect x="68" y="190" width="504" height="46" rx="8" fill="#12151c" stroke="#222734"/><text x="88" y="218" fill="#a1a8b8">os</text><text x="552" y="218" text-anchor="end" fill="#7a8296">ubuntu 24.04 · user student · qemu agent</text></g>
+            <g class="layer" opacity="0"><rect x="68" y="134" width="504" height="46" rx="8" fill="#12151c" stroke="#222734"/><text x="88" y="162" fill="#a1a8b8">net</text><text x="552" y="162" text-anchor="end" fill="#7a8296">vnet hau-bscs-3a · egress deny-all</text></g>
+            <g class="layer" opacity="0"><rect x="68" y="78" width="504" height="46" rx="8" fill="#12151c" stroke="#222734"/><text x="88" y="106" fill="#a1a8b8">task</text><text x="552" y="106" text-anchor="end" fill="#7a8296">/home/student/auth.log · 3 checks armed</text></g>
+          </g>
+          <g id="expose" opacity="0">
+            <path id="expose-line" d="M600 170 H630 V360 H320 V320" fill="none" stroke="#5cc9ef" stroke-width="1.4"/>
+            <text x="320" y="388" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" fill="#e9ebf1">ssh student@10.24.7.31 -p 2211</text>
+          </g>
+          <g id="ttl" opacity="0">
+            <circle cx="320" cy="170" r="92" fill="#07080b" stroke="#222734" stroke-width="6"/>
+            <circle id="ttl-arc" cx="320" cy="170" r="92" fill="none" stroke="#3fdc98" stroke-width="6" stroke-linecap="round" transform="rotate(-90 320 170)"/>
+            <text id="ttl-t" x="320" y="180" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="30" font-weight="600" fill="#e9ebf1">01:30:00</text>
+            <text x="320" y="208" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#7a8296">TIME TO LIVE</text>
+          </g>
+          <g id="dust"></g>
+        </svg>
+        <div class="log mono" id="log"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="spacer"></div>
+
+  <!-- PROOF -->
+  <section class="wrap" aria-labelledby="proof-h">
+    <div class="proof">
+      <div class="proof-copy">
+        <h2 id="proof-h">Graded by the machine, <span class="soft">not by attendance.</span></h2>
+        <p class="section-lede">Each lab ships with checks that read the real system state. Find the brute-force source, write the firewall rule, file the report: the grader confirms it on the box, and the Palestras land when it does.</p>
+        <div class="award"><span class="odo" id="odo" aria-label="120 Palestras"></span><small>Palestras for log triage, credited to aster_vyn</small></div>
+      </div>
+      <div class="term mono" aria-label="Example lab session">
+        <div class="term-bar"><i></i><i></i><i></i><span>student@lab-3427 · log-triage</span></div>
+        <div class="term-body" id="term"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="spacer"></div>
+
+  <!-- ACADEMY -->
+  <section id="academy" class="wrap" aria-labelledby="ac-h">
+    <h2 id="ac-h">Four paths that end <span class="soft">in a practical exam.</span></h2>
+    <p class="section-lede">Modules unlock in order, mid-path lessons are gated on a real lab, and every path closes on a capstone a teacher signs off.</p>
+    <div class="paths" id="paths"></div>
+  </section>
+
+  <div class="spacer"></div>
+
+  <!-- ARENA -->
+  <section id="arena" class="wrap" aria-labelledby="ar-h">
+    <div class="arena">
+      <div class="arena-copy">
+        <h2 id="ar-h">A CTF arena <span class="soft">that never closes.</span></h2>
+        <p class="section-lede">Jeopardy-style events with first bloods, writeups and a live board. Points and Palestras come from the same ledger as the coursework, so practice counts.</p>
+      </div>
+      <div class="board">
+        <div class="board-head"><span>CLCTF Practice Round</span><span class="mono" id="clock">119:59:58</span></div>
+        <div class="rows" id="rows"></div>
+        <div class="feed mono" id="feed" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="spacer"></div>
+
+  <!-- INFRA -->
+  <section id="infra" class="wrap infra" aria-labelledby="in-h">
+    <h2 id="in-h">Runs on hardware <span class="soft">your school owns.</span></h2>
+    <p class="section-lede">One Proxmox workstation can host the whole range. Every class section is its own tenant, with its own network, quota and air gap, and students reach it through a NetBird overlay instead of the open internet.</p>
+    <svg id="infra-svg" viewBox="0 0 1200 300" aria-label="Architecture: student laptops connect over NetBird to the PalestrIX platform, which provisions labs on a Proxmox host into one isolated network per class section."></svg>
+    <div class="roles">
+      <div><b>Students</b><span>learn, launch labs and compete.</span></div>
+      <div><b>Teachers</b><span>publish courses and labs, and grade.</span></div>
+      <div><b>Administrators</b><span>run the range, quotas and capacity.</span></div>
+      <div><b>Superadministrators</b><span>own the platform and its plugins.</span></div>
+    </div>
+    <div class="stack mono"><b>Built on</b><span>Proxmox VE</span><span>Docker</span><span>PostgreSQL</span><span>Redis</span><span>FastAPI</span><span>Next.js</span><span>NetBird</span><span>Garage S3</span><span>Canvas LTI 1.3</span></div>
+  </section>
+
+  <!-- CLOSE -->
+  <section class="close" aria-labelledby="cl-h">
+    <h2 id="cl-h">Your first lab boots <span class="soft">in under a minute.</span></h2>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="signup.html">Create your account
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+      <a class="link" href="#">Read the deployment guide</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>PalestrIX is the software artifact of an undergraduate research study at Holy Angel University.</span>
+  <span class="mono">Demo build · sample data only</span>
+</footer>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="vendor/DrawSVGPlugin.min.js"></script>
+<script src="vendor/MotionPathPlugin.min.js"></script>
+<script src="vendor/SplitText.min.js"></script>
+<script src="vendor/TextPlugin.min.js"></script>
+<script src="vendor/Flip.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

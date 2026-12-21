@@ -5,7 +5,8 @@ function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-(--radius-card) border border-border bg-surface",
+        // min-w-0: as a grid or flex item a card must be able to shrink, so wide tables scroll inside it on phones
+        "min-w-0 rounded-(--radius-card) border border-border bg-surface",
         className
       )}
       {...props}

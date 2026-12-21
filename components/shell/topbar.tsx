@@ -12,6 +12,33 @@ import { Coins, Flame, List, MagnifyingGlass, SignOut } from "@phosphor-icons/re
 import { Avatar } from "@/components/ui/avatar";
 import { useSession } from "@/lib/api/session";
 import { useNav } from "./nav-context";
+import { DEMO, DEMO_ROLES, demoRole, setDemoRole, type DemoRole } from "@/lib/demo/api";
+
+const ROLE_HOME: Record<DemoRole, string> = { student: "/dashboard", teacher: "/courses", superadmin: "/admin/infrastructure" };
+
+/** Demo build only: switch the signed-in sample account between student, teacher and admin. */
+function DemoRoleSwitch() {
+  if (!DEMO) return null;
+  return (
+    <label className="flex items-center gap-1.5 text-[12px] text-muted" title="Demo with sample data: view the platform as another role">
+      <span className="hidden sm:inline">View as</span>
+      <select
+        aria-label="View the demo as"
+        defaultValue={demoRole()}
+        onChange={(e) => {
+          const role = e.target.value as DemoRole;
+          setDemoRole(role);
+          window.location.assign(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${ROLE_HOME[role]}/`);
+        }}
+        className="h-8 rounded-(--radius-input) border border-border bg-surface px-2 text-[12px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+      >
+        {DEMO_ROLES.map((r) => (
+          <option key={r.role} value={r.role}>{r.label}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function Topbar({ title }: { title: string }) {
   const { user, summary, logout } = useSession();
@@ -62,6 +89,7 @@ export function Topbar({ title }: { title: string }) {
             <span className="font-mono tabular-nums">{summary.streak_days}d</span>
           </div>
         )}
+        <DemoRoleSwitch />
         <Link href="/settings" title="Profile settings" aria-label="Profile settings">
           <Avatar handle={user.handle} size="md" />
         </Link>

@@ -10,6 +10,7 @@
 
 import { API_ORIGIN, type ApiPath, readToken } from "./client";
 import type { InstanceLogOut, InstanceState, SandboxEventOut } from "./types";
+import { DEMO, demoStream } from "@/lib/demo/api";
 
 type SSEHandlers<T> = {
   onData: (row: T) => void;
@@ -20,6 +21,7 @@ type SSEHandlers<T> = {
 
 /** Core reader: follows an authenticated SSE endpoint. Returns an abort fn. */
 function streamSSE<T>(path: ApiPath, handlers: SSEHandlers<T>): () => void {
+  if (DEMO) return demoStream<T>(path, handlers.onData, handlers.onState);
   const controller = new AbortController();
 
   (async () => {

@@ -212,7 +212,7 @@ export function CompeteView() {
             </Card>
 
             <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
-              <div className="space-y-6">
+              <div className="min-w-0 space-y-6">
                 {/* Challenge board */}
                 <Card>
                   <CardHeader>
@@ -352,7 +352,7 @@ export function CompeteView() {
                 </Card>
               </div>
 
-              <div className="space-y-6">
+              <div className="min-w-0 space-y-6">
                 {/* First blood feed */}
                 <Card>
                   <CardHeader>
