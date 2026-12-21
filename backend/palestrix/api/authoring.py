@@ -155,7 +155,7 @@ def resume_session(
     db: Session = Depends(get_db),
 ):
     s = _session(db, principal, session_id)
-    if s.state != "idle_stopped":
+    if s.state not in ("idle_stopped", "saved"):
         raise HTTPException(status.HTTP_409_CONFLICT, f"session is {s.state}, not stopped")
     try:
         resume(db, s)
@@ -283,3 +283,70 @@ def candidate_content_route(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such candidate") from None
     except AuthoringUnavailable as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+
+
+
+# -- save (roadmap M8) -----------------------------------------------------------
+
+
+@router.post("/sessions/{session_id}/save", response_model=schemas.AuthoringSessionOut, status_code=202)
+def save_session(
+    session_id: str,
+    body: schemas.AuthoringSaveIn,
+    principal: Principal = Depends(require_capability("courses:write")),
+    db: Session = Depends(get_db),
+):
+    """Build a student template and a draft rubric from the selected
+    candidates (a queued job; follow ``state``: saving -> saved | failed).
+    The selected weights total the scheme's ``target_percent``, at most 100;
+    the rest is left for quiz questions on the assignment (decision D3).
+    Re-saving after a revision makes a new template version."""
+    from ..authoring import next_version
+
+    s = _session(db, principal, session_id)
+    if s.state not in ("active", "idle_stopped", "saved", "failed"):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"session is {s.state}")
+    if s.solved_manifest is None or not s.candidates:
+        raise HTTPException(status.HTTP_409_CONFLICT, "capture the unsolved and solved states first")
+    by_id = {c["id"]: c for c in s.candidates}
+    weights: dict[str, int] = {}
+    overrides: dict[str, dict] = {}
+    for sel in body.selected:
+        row = by_id.get(sel.candidate_id)
+        if row is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"unknown candidate {sel.candidate_id}")
+        weights[sel.candidate_id] = sel.weight_percent
+        if row["kind"] == "command" and (sel.argv or sel.match):
+            override = {}
+            if sel.argv:
+                if sel.argv[0].rsplit("/", 1)[-1] != row["argv"][0].rsplit("/", 1)[-1]:
+                    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a command item keeps its program")
+                override["argv"] = sel.argv
+            if sel.match:
+                override["match"] = sel.match
+            overrides[sel.candidate_id] = override
+    total = sum(weights.values())
+    if not 0 < total <= 100:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"error": "weights_out_of_range", "total": total, "max": 100},
+        )
+    if body.ttl_minutes_default > body.ttl_minutes_max:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "default TTL exceeds the maximum")
+    s.save_request = {
+        "title": body.title.strip(),
+        "name": body.name,
+        "version": next_version(db, body.name),
+        "weights": weights,
+        "overrides": overrides,
+        "cpu": body.cpu,
+        "ram_gb": body.ram_gb,
+        "ttl_minutes_default": body.ttl_minutes_default,
+        "ttl_minutes_max": body.ttl_minutes_max,
+    }
+    s.state = "saving"
+    db.commit()
+    enqueue("authoring.save", session_id=s.id)
+    db.expire_all()
+    s = db.get(AuthoringSession, session_id)
+    return _out(db, s)

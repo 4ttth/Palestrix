@@ -261,7 +261,7 @@ def test_command_rubric_needs_an_audited_template(client, teacher):
     finally:
         db.close()
     refused = client.post(f"/api/v1/grading/schemes/{sid}/publish", headers=teacher)
-    assert refused.status_code == 409 and "audited" in refused.text
+    assert refused.status_code == 422 and "audited" in refused.text
     db = SessionLocal()
     db.get(LabTemplate, tid).audited = True
     db.commit()

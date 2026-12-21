@@ -220,7 +220,7 @@ def publish_scheme(
         template = db.get(LabTemplate, scheme.lab_template_id)
         if template is None or not template.audited:
             raise HTTPException(
-                status.HTTP_409_CONFLICT,
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
                 "this rubric checks commands, but its lab template is not an audited one "
                 "(auditd, no student root; docs/lab-vm-templates.md)",
             )

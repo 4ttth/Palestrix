@@ -423,6 +423,8 @@ class AuthoringSession(Base):
     idle_snapshot: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Highest audit serial seen by the idle pass: a growing log is activity.
     activity_serial: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The pending Save request (roadmap M8), read by the queued save job.
+    save_request: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

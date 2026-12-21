@@ -477,6 +477,26 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Authoring roadmap M8: Save
+
+- `POST /authoring/sessions/{id}/save` (202): title, slug base `name`,
+  selected candidates with weights (and, for commands, edited argv / match
+  mode; the program itself may not change), sizes and TTLs. Selected weights
+  must total 1-100; that total becomes the scheme's `target_percent`.
+- The queued job `authoring.save` (orchestration/jobs.py) runs
+  `authoring.run_save`: picks a free VMID in 8100-8999 (`free_vmid`), full
+  clones snapshot `unsolved`, boots it, runs `palestrix-seal` over the agent
+  (retrying while the agent comes up), shuts it down (`shutdown`), converts it
+  to a template, then creates an `audited` LabTemplate (`name:1.0`, re-saves
+  bump to `1.1`, ...) and a draft `authored` GradingScheme with one RubricItem
+  per selection. The authoring VM is stopped and kept (its `solved` snapshot
+  is the answer key); `resume` reopens a saved session. Failures set state
+  `failed` and log to the session's instance.
+- The D7 publish guard now answers 422 (the M8 spec), not 409.
+- Verified: backend 228 -> 231 passed (`test_authoring_save.py`: call order
+  clone -> start -> seal -> shutdown -> template, rubric rows and target,
+  version bump, weight and edit validation, lab-question weight = target).
+
 ### 2026-12-22 — Authoring roadmap M7: captures, candidates, the command check
 
 - `grading/authoring.py` (pure): `parse_manifest`, `diff_manifests`,

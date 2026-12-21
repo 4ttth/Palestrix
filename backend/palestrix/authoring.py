@@ -88,7 +88,7 @@ def touch(session: AuthoringSession, now: datetime | None = None) -> None:
     session.last_active_at = now or datetime.now(timezone.utc)
 
 
-def resume(db: Session, session: AuthoringSession) -> None:
+def resume(db: Session, session: AuthoringSession) -> None:  # also reopens a saved session
     """Start an idle-stopped session's VM again; the idle snapshot was only a
     safety net for the stop, so prune it once the VM is back."""
     provider = vm_provider()
@@ -273,3 +273,116 @@ def candidate_content(db: Session, session: AuthoringSession, candidate_id: str)
     if content is None or "\x00" in content or (row.get("size") or 0) > PREVIEW_LIMIT or data.get("truncated"):
         return {**base, "text": None, "binary": content is not None and "\x00" in content}
     return {**base, "text": content, "binary": False}
+
+
+# -- save (roadmap M8) ---------------------------------------------------------
+
+SEAL = "/usr/local/sbin/palestrix-seal"
+SAVE_CALLS = ("clone_from_snapshot", "agent_exec", "shutdown", "convert_to_template", "free_vmid", "start")
+
+
+def next_version(db: Session, name: str) -> str:
+    """``1.0`` for a new lab, then ``1.1``, ``1.2``... Re-saving never mutates a
+    template students may be running."""
+    taken = db.scalars(select(LabTemplate.slug).where(LabTemplate.slug.like(f"{name}:%"))).all()
+    minors = []
+    for slug in taken:
+        ver = slug.split(":", 1)[1]
+        if ver.startswith("1.") and ver[2:].isdigit():
+            minors.append(int(ver[2:]))
+    return f"1.{max(minors) + 1}" if minors else "1.0"
+
+
+def _seal(provider, vmid: int, attempts: int = 30, wait: float = 4.0) -> None:
+    """The fresh clone's guest agent takes a moment to come up; retry until it
+    answers, then run palestrix-seal."""
+    import time
+
+    last: Exception | None = None
+    for _ in range(attempts):
+        try:
+            code, out, err = provider.agent_exec(vmid, [SEAL], timeout=300)
+        except Exception as exc:  # noqa: BLE001 -- agent not up yet
+            last = exc
+            time.sleep(wait)
+            continue
+        if code != 0:
+            raise RuntimeError(f"palestrix-seal failed ({code}): {(err or out)[:200]}")
+        return
+    raise RuntimeError(f"the clone's guest agent never answered: {last}")
+
+
+def run_save(db: Session, session: AuthoringSession) -> None:
+    """What Save does (roadmap §3.6): full-clone the authoring VM from snapshot
+    ``unsolved`` into the authored-template range, boot it, seal it, shut it
+    down and make it a template; then create an ``audited`` LabTemplate and a
+    draft ``authored`` GradingScheme with one RubricItem per selected
+    candidate. The authoring VM keeps its ``solved`` snapshot as the answer key
+    and is stopped, ready to reopen and revise."""
+    from .grading.authoring import candidates_to_rubric
+    from .models import GradingScheme, RubricItem
+
+    req = session.save_request or {}
+    provider = vm_provider()
+    if provider is None or not all(callable(getattr(provider, c, None)) for c in SAVE_CALLS):
+        raise AuthoringUnavailable("saving needs a VM provider that can clone, seal and template (Proxmox)")
+    settings = get_settings()
+    instance = db.get(Instance, session.instance_id)
+    base = db.get(LabTemplate, instance.template_id)
+    src = provider.vmid_for(instance)
+
+    name, version = req["name"], req["version"]
+    vm_name = f"authored-{name}-{version.replace('.', '-')}"[:63]
+    newid = provider.free_vmid(settings.authoring_template_vmid_min, settings.authoring_template_vmid_max)
+    add_log(db, instance.id, f"authoring save: cloning unsolved into vmid {newid} ({vm_name})")
+    provider.clone_from_snapshot(src, "unsolved", newid, vm_name)
+    provider.start(newid)
+    _seal(provider, newid)
+    provider.shutdown(newid)
+    provider.convert_to_template(newid)
+    add_log(db, instance.id, f"authoring save: {vm_name} sealed and converted to a template", level="ok")
+
+    template = LabTemplate(
+        slug=f"{name}:{version}",
+        title=req["title"],
+        kind="vm",
+        access_mode=base.access_mode if base else "no-gui",
+        vm_template=vm_name,
+        cpu=req["cpu"],
+        ram_gb=req["ram_gb"],
+        ttl_minutes_default=req["ttl_minutes_default"],
+        ttl_minutes_max=req["ttl_minutes_max"],
+        owner_id=session.owner_id,
+        audited=True,
+    )
+    db.add(template)
+    db.flush()
+
+    candidates = []
+    for c in session.candidates or []:
+        override = req["overrides"].get(c["id"])
+        candidates.append({**c, **override} if override else c)
+    specs, target = candidates_to_rubric(candidates, req["weights"])
+    scheme = GradingScheme(
+        lab_template_id=template.id,
+        kind="diff",
+        status="draft",
+        created_by=session.owner_id,
+        source="authored",
+        target_percent=target,
+        analysis={"authoring_session": session.id, "candidates": len(candidates)},
+    )
+    db.add(scheme)
+    db.flush()
+    for i, spec in enumerate(specs):
+        db.add(RubricItem(scheme_id=scheme.id, position=i, **spec))
+
+    session.lab_template_id = template.id
+    session.scheme_id = scheme.id
+    session.state = "saved"
+    try:
+        provider.stop(db, instance)
+        instance.state = InstanceState.stopped
+    except Exception as exc:  # noqa: BLE001 -- the template is built; a running VM is harmless
+        logger.warning("authoring %s: could not stop after save: %s", session.id, exc)
+    add_log(db, instance.id, f"authoring save: lab {template.slug} ready, rubric totals {target}%", level="ok")

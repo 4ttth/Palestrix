@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     authoring_cpu: int = 2
     authoring_ram_gb: int = 2
     authoring_idle_hours: float = 12.0
+    # Where Save puts authored student templates (docs/lab-vm-templates.md).
+    authoring_template_vmid_min: int = 8100
+    authoring_template_vmid_max: int = 8999
 
     # Log stream (SSE): poll cadence and the cap on how long one client may
     # hold a stream open while an instance is still provisioning.

@@ -549,7 +549,7 @@ in `test_orchestration.py`:
   and test it).
 - **Done when:** suite green.
 
-### [ ] M8 — Save: template + scheme from the authoring session
+### [x] M8 — Save: template + scheme from the authoring session
 
 - `POST /sessions/{id}/save` body: `{title, slug, selected: [{candidate_id,
   weight_percent, argv?, match?}], cpu, ram_gb, ttl_minutes_default,

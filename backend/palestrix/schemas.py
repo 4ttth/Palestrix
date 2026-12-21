@@ -953,6 +953,24 @@ class AuthoringSessionIn(BaseModel):
     access_mode: str = Field(default="no-gui", pattern="^(gui|no-gui)$")
 
 
+class SaveSelectionIn(BaseModel):
+    candidate_id: str
+    weight_percent: int = Field(ge=1, le=100)
+    # Command candidates only: the teacher's edited token list and match mode (D4).
+    argv: list[str] | None = Field(default=None, min_length=1)
+    match: str | None = Field(default=None, pattern="^(subset|exact)$")
+
+
+class AuthoringSaveIn(BaseModel):
+    title: str = Field(min_length=1, max_length=256)
+    name: str = Field(pattern="^[a-z0-9][a-z0-9-]{2,47}$")  # slug base; Save picks the version
+    selected: list[SaveSelectionIn] = Field(min_length=1)
+    cpu: int = Field(default=1, ge=1, le=16)
+    ram_gb: int = Field(default=1, ge=1, le=64)
+    ttl_minutes_default: int = Field(default=90, ge=15, le=1440)
+    ttl_minutes_max: int = Field(default=240, ge=15, le=2880)
+
+
 class AuthoringSessionOut(BaseModel):
     id: str
     owner_id: str

@@ -463,6 +463,18 @@ class ProxmoxProvider:
             raise ProxmoxError(f"agent exec of {argv[0]!r}: output over {AGENT_OUTPUT_CAP // (1024 * 1024)} MB")
         return int(status.get("exitcode", 0)), out, err
 
+    def shutdown(self, vmid: int) -> None:
+        """Graceful guest shutdown (ACPI), waited for."""
+        self._wait_task(self._post(f"/nodes/{self._node}/qemu/{vmid}/status/shutdown"))
+
+    def free_vmid(self, lo: int, hi: int) -> int:
+        """The lowest unused VMID in ``[lo, hi]`` across the cluster."""
+        used = {int(r["vmid"]) for r in (self._get("/cluster/resources?type=vm") or []) if "vmid" in r}
+        for vmid in range(lo, hi + 1):
+            if vmid not in used:
+                return vmid
+        raise ProxmoxError(f"no free VMID left in {lo}-{hi}")
+
     def file_read(self, vmid: int, path: str) -> dict:
         """A guest file's content through the agent (``agent/file-read``, which
         returns at most 16 MiB and says when it truncated)."""
