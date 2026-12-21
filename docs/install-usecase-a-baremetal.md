@@ -283,7 +283,8 @@ the management network, never on a tenant VLAN.
    systemctl enable --now minio
    mc alias set local http://127.0.0.1:9000 palestrix-minio CHANGE-ME-MINIO-PASSWORD
    mc mb local/isos local/lab-archives local/writeups \
-         local/sandbox-samples local/sandbox-reports local/backups
+         local/sandbox-samples local/sandbox-reports local/backups \
+         local/course-files
    ```
 
 ## 8. The core API and worker
@@ -511,6 +512,17 @@ the management network, never on a tenant VLAN.
        }
    }
    ```
+
+   **Upload size.** Course attachments and file answers go up to
+   `PALESTRIX_COURSE_FILE_MAX_MB` (default 200) per file, so every proxy between
+   the browser and the API must accept a request body that large:
+
+   - Caddy has no body limit by default, so the Caddyfile above needs nothing.
+   - nginx defaults to 1 MB: set `client_max_body_size 210m;` on the API location.
+   - **Cloudflare** (proxied DNS or a Cloudflare Tunnel) rejects request bodies
+     over 100 MB on the Free and Pro plans (200 MB on Business). Behind it, set
+     `PALESTRIX_COURSE_FILE_MAX_MB=95` so the API refuses oversize files with a
+     clear message instead of Cloudflare returning a bare 413.
 
 2. `systemctl reload caddy`, then from **outside** the network:
 

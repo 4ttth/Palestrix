@@ -378,7 +378,7 @@ teacher's tenant like any other (no special case).
 
 Each: files → work → tests → done when. Tick the box when merged.
 
-### [ ] M1 — Storage and course-file plumbing
+### [x] M1 — Storage and course-file plumbing
 
 - `storage.py`: add `course-files` to `BUCKETS`; add `open(bucket, key) ->
   BinaryIO` and `stat(bucket, key) -> StoredObject` and `delete(bucket, key)`

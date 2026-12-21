@@ -82,7 +82,7 @@ The backend's storage client is S3-compatible; it talks to AWS S3 directly
 (`PALESTRIX_STORAGE_BACKEND=minio` with the S3 endpoint).
 
 ```sh
-for b in isos lab-archives writeups sandbox-samples sandbox-reports backups; do
+for b in isos lab-archives writeups sandbox-samples sandbox-reports backups course-files; do
   aws s3 mb "s3://palestrix-$b" --region $AWS_REGION
 done
 aws s3api put-bucket-lifecycle-configuration --bucket palestrix-sandbox-reports \
@@ -263,7 +263,10 @@ names its finding in the journal.
    ```
 
 2. Load balancer with path routing — `/api/*` and `/healthz` to the API
-   target group (port 8000), everything else to the frontend (port 3000):
+   target group (port 8000), everything else to the frontend (port 3000).
+   An ALB has no request-body limit, so course files up to
+   `PALESTRIX_COURSE_FILE_MAX_MB` (default 200) pass through; if you put
+   CloudFront or another proxy in front, raise its body limit to match:
 
    ```sh
    aws elbv2 create-load-balancer --name palestrix --type application \
@@ -358,7 +361,7 @@ end to end, with two cloud notes:
 | API can't reach RDS/Redis | Security group chain broken | `palestrix-data` must admit 5432/6379 from `palestrix-app` (group-to-group, not CIDR) |
 | ALB targets unhealthy | Health-check path or port wrong | API target group checks `/healthz` on 8000; frontend checks `/` on 3000 |
 | Passkeys fail behind the ALB | Origin mismatch | `PALESTRIX_RP_ID`/`_ORIGIN` must be the public domain; the ALB terminates TLS so the app never sees https itself — that is fine, the origin config is what matters |
-| Uploads fail with S3 | Bucket policy/credentials | The instance-role or key pair must cover all six buckets; `PALESTRIX_MINIO_SECURE=true` for AWS endpoints |
+| Uploads fail with S3 | Bucket policy/credentials | The instance-role or key pair must cover all seven buckets; `PALESTRIX_MINIO_SECURE=true` for AWS endpoints |
 | Lab ports unreachable | Security group range | Published container ports live in 20000–20999 on the VM's address (`PALESTRIX_DOCKER_HOST_ADDRESS`) |
 | Boot guard refuses to start | It is doing its job | The journal names the finding; the runbook tables the cloud remedy for each |
 | Canvas rejects launches after an instance rebuild | Tool key regenerated | Serve the same `PALESTRIX_CANVAS_TOOL_PRIVATE_KEY` from Secrets Manager; never let it default to ephemeral in production |

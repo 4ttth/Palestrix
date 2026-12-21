@@ -192,7 +192,7 @@ equally fine). None of them touch the tenant VLANs.
 | Worker | RQ worker | `python -m palestrix.worker`; owns the TTL reaper + grade-passback retries |
 | Queue/cache | Redis 7 | AOF persistence on |
 | Database | PostgreSQL 16 | on its own filesystem (a ZFS dataset with `recordsize=16k` if you run ZFS); nightly `pg_dump` to MinIO |
-| Object storage | MinIO | buckets: `isos`, `lab-archives`, `writeups`, `sandbox-samples`, `sandbox-reports`, `backups` |
+| Object storage | MinIO | buckets: `isos`, `lab-archives`, `writeups`, `sandbox-samples`, `sandbox-reports`, `backups`, `course-files` |
 | Edge | Caddy (or Traefik) | see Layer 4 |
 
 ## Layer 4: Edge, DNS, TLS

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     minio_access_key: str = ""
     minio_secret_key: str = ""
     minio_secure: bool = False
+    # Per-file ceiling for course attachments and file answers. A reverse proxy in
+    # front of the API must allow at least this much body (docs/usecase-a-baremetal.md).
+    course_file_max_mb: int = 200
 
     cors_origins: str = "http://localhost:3000"
 

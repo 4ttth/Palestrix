@@ -477,6 +477,25 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-21 — Courses roadmap M1: storage and course-file plumbing
+
+- `docs/roadmap-authoring-and-courses.md` M1 landed. `Storage` gains `open()`
+  (a readable stream), `stat()` and `delete()` on both backends; the MinIO
+  stream returns its connection to the pool on close. A `course-files` bucket
+  joins `BUCKETS`.
+- `api/_files.py`: `checked_upload` counts bytes while copying (so a chunked
+  upload with no size still hits the cap) and never stores an oversize file;
+  `stream_download` streams from `open()` with an RFC 5987 filename.
+- `PALESTRIX_COURSE_FILE_MAX_MB` (default 200). The existing teacher upload
+  route now goes through the cap and stores into `course-files` instead of
+  `lab-archives`; earlier uploads keep their `lab-archives/...` keys and still
+  resolve, because `storage_key` carries its bucket.
+- Deployment guides list the new bucket and the proxy body limits. Cloudflare
+  (proxied DNS or Tunnel) caps request bodies at 100 MB on Free/Pro, so a
+  deployment behind it should set `PALESTRIX_COURSE_FILE_MAX_MB=95`.
+- Verified: backend suite 174 → 181 passed (7 new in `test_courses_files.py`),
+  no existing test edited.
+
 ### 2026-09-18 — Academy catalog shipped in version control
 
 - The landing page had advertised four learning paths while the academy served

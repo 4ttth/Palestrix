@@ -1,3 +1,5 @@
+import posixpath
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -15,7 +17,9 @@ from ..models import (
     User,
 )
 from ..rbac import Principal
+from ..config import get_settings
 from ..storage import get_storage
+from ._files import checked_upload
 from .deps import get_principal, require_capability
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -330,11 +334,14 @@ def upload_assignment_file(
     assignment = db.get(Assignment, assignment_id)
     if assignment is None or assignment.course_id != course_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such assignment")
-    key = f"{course_id}/{assignment_id}/{file.filename}"
-    storage = get_storage()
-    assignment.storage_key = storage.put(
-        "lab-archives", key, file.file, file.size or 0
-    )
+    settings = get_settings()
+    data, size = checked_upload(file, settings.course_file_max_mb * 1024 * 1024, "attachment")
+    filename = posixpath.basename(file.filename or "attachment") or "attachment"
+    key = f"{course_id}/{assignment_id}/{filename}"
+    try:
+        assignment.storage_key = get_storage().put("course-files", key, data, size)
+    finally:
+        data.close()
     db.commit()
     return _assignment_out(db, assignment)
 
