@@ -17,6 +17,7 @@ import posixpath
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import grading, schemas
@@ -412,6 +413,24 @@ def replace_questions(
 # -- answering -----------------------------------------------------------------
 
 
+def _create_draft(db: Session, assignment: Assignment, user_id: str) -> Submission:
+    """The caller's first draft. Two first saves can race (a text box saving
+    on blur while a choice saves on click), and the second insert would trip
+    the one-submission-per-student constraint: on that conflict, use the row
+    the other request just made."""
+    sub = Submission(assignment_id=assignment.id, user_id=user_id, status="draft")
+    try:
+        with db.begin_nested():
+            db.add(sub)
+            db.flush()
+        return sub
+    except IntegrityError:
+        existing = _own_submission(db, assignment, user_id)
+        if existing is None:
+            raise
+        return existing
+
+
 def _student_draft(
     db: Session, principal: Principal, course_id: str, assignment_id: str, question_id: str
 ) -> tuple[Assignment, Submission, AssignmentQuestion]:
@@ -430,9 +449,9 @@ def _student_draft(
     if question is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such question")
     if sub is None:
-        sub = Submission(assignment_id=assignment.id, user_id=principal.user_id, status="draft")
-        db.add(sub)
-        db.flush()
+        sub = _create_draft(db, assignment, principal.user_id)
+        if (sub.status or "submitted") != "draft":
+            raise HTTPException(status.HTTP_409_CONFLICT, "already turned in")
     return assignment, sub, question
 
 
@@ -534,9 +553,9 @@ def turn_in(
         raise HTTPException(status.HTTP_409_CONFLICT, "already turned in")
     questions = materialize_questions(db, assignment)
     if sub is None:
-        sub = Submission(assignment_id=assignment.id, user_id=principal.user_id, status="draft")
-        db.add(sub)
-        db.flush()
+        sub = _create_draft(db, assignment, principal.user_id)
+        if (sub.status or "submitted") != "draft":
+            raise HTTPException(status.HTTP_409_CONFLICT, "already turned in")
     sub.status = "submitted"
     sub.turned_in_at = utcnow()
     answers = answers_for(db, sub)
@@ -566,6 +585,22 @@ def turn_in(
 
 
 # -- teacher grading and file access -------------------------------------------
+
+
+@router.get(BASE + "/submissions/{submission_id}", response_model=schemas.SubmissionDetailOut)
+def submission_detail(
+    course_id: str,
+    assignment_id: str,
+    submission_id: str,
+    principal: Principal = Depends(require_capability("courses:grade")),
+    db: Session = Depends(get_db),
+):
+    """One student's submission with every answer, for the teacher grading it."""
+    _, assignment = _teacher(db, principal, course_id, assignment_id)
+    sub = db.get(Submission, submission_id)
+    if sub is None or sub.assignment_id != assignment.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such submission")
+    return _submission_out(db, assignment, sub)
 
 
 @router.post(BASE + "/submissions/{submission_id}/answers/{question_id}/grade", response_model=schemas.SubmissionDetailOut)

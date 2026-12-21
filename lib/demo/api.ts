@@ -5,6 +5,7 @@
  */
 
 import type {
+  AnswerOut, AssignmentPageOut, QuestionIn, QuestionOut, SubmissionDetailOut,
   ChallengeOut, CommentOut, FlagResultOut, InstanceOut, InstanceState, Role, SandboxReportOut, UserOut, WriteupOut,
 } from "@/lib/api/types";
 import * as F from "./fixtures";
@@ -152,9 +153,178 @@ on("GET", /^\/courses$/, () => F.COURSES);
 on("POST", /^\/courses$/, (_m, b) => ({ ...F.COURSES[0], id: "c-new", ...(b as object), students: 0, assignments: 0 }));
 on("GET", /^\/courses\/([^/]+)\/assignments$/, (m) => F.ASSIGNMENTS[m[1]!] ?? []);
 on("POST", /^\/courses\/([^/]+)\/assignments$/, (m, b) => ({ ...F.ASSIGNMENTS["c-ethhack"]![1], id: "a-new", course_id: m[1]!, ...(b as object), submissions: 0, graded: 0 }));
-on("PATCH", /^\/courses\/([^/]+)\/assignments\/([^/]+)$/, (m, b) => ({ ...(F.ASSIGNMENTS[m[1]!] ?? []).find((a) => a.id === m[2]), ...(b as object) }));
+on("PATCH", /^\/courses\/([^/]+)\/assignments\/([^/]+)$/, (m, b) => {
+  const body = (b ?? {}) as { body_md?: string };
+  if (body.body_md !== undefined && pages[m[2]!]) pages[m[2]!]!.body_md = body.body_md;
+  return { ...(F.ASSIGNMENTS[m[1]!] ?? []).find((a) => a.id === m[2]), ...(b as object) };
+});
 on("GET", /^\/courses\/([^/]+)\/assignments\/([^/]+)\/submissions$/, (m) => F.gradebook(m[2]!));
 on("GET", /^\/courses\/([^/]+)\/roster$/, () => F.ROSTER);
+
+// assignment pages (roadmap M3): built from the fixtures, kept in memory for the tab
+const PAGE_BODY: Record<string, string> = {
+  "a-1": [
+    "## Log triage on a Linux host",
+    "",
+    "Someone has been hammering SSH. Find the source in `~/auth.log`, block it, and write a one-line incident note in `~/report.md`.",
+    "",
+    "```",
+    'grep -c "Failed password" ~/auth.log',
+    "```",
+    "",
+    "Then answer the check question below.",
+  ].join("\n"),
+  "a-2": "## Recon worksheet\n\nUse the attached worksheet. Passive sources only: no scanning outside the lab network.",
+};
+const pages: Record<string, AssignmentPageOut> = {};
+const choiceKeys: Record<string, string[]> = {};
+const teacherView = () => me().role !== "student";
+
+function pageFor(courseId: string, assignmentId: string): AssignmentPageOut {
+  const a = (F.ASSIGNMENTS[courseId] ?? []).find((x) => x.id === assignmentId);
+  if (!a) throw new DemoError(404, "no such assignment");
+  if (!pages[assignmentId]) {
+    const q = (id: string, kind: QuestionOut["kind"], weight: number, extra: Partial<QuestionOut> = {}): QuestionOut => ({
+      id, position: 0, kind, prompt_md: "", weight_percent: weight, graded: weight > 0, lab_template_id: null, choices: [], correct: null, ...extra,
+    });
+    const choice = (id: string, prompt: string, weight: number, labels: string[], correct: number) => {
+      choiceKeys[id] = [String.fromCharCode(97 + correct)];
+      return q(id, "choice", weight, { prompt_md: prompt, choices: labels.map((label, i) => ({ id: String.fromCharCode(97 + i), label })) });
+    };
+    const questions: QuestionOut[] =
+      a.kind === "lab"
+        ? [
+            q("q-lab", "lab", 60, { prompt_md: "Do the lab. The checker grades it when you hand it in.", lab_template_id: a.lab_template_id }),
+            choice("q-src", "Which IP address ran the brute force?", 40, ["203.0.113.9", "198.51.100.4", "10.24.7.12"], 0),
+          ]
+        : a.kind === "quiz"
+          ? [
+              choice("q-a01", "Which OWASP category covers IDOR?", 50, ["Broken Access Control", "Injection", "Security Misconfiguration"], 0),
+              q("q-why", "text", 50, { prompt_md: "Explain one way to prevent it." }),
+            ]
+          : [
+              q("q-file", "file", 80, { prompt_md: "Upload your completed worksheet (PDF)." }),
+              q("q-notes", "text", 20, { prompt_md: "What surprised you?" }),
+            ];
+    questions.forEach((x, i) => (x.position = i));
+    const alive = ["requested", "provisioning", "running", "stopped"];
+    const live = a.lab_template_id
+      ? S().instances.find((i) => i.template_id === a.lab_template_id && i.owner_id === me().id && alive.includes(i.state))
+      : undefined;
+    pages[assignmentId] = {
+      assignment: a,
+      body_md: PAGE_BODY[assignmentId] ?? "",
+      attachments: a.storage_key
+        ? [{ id: "legacy", filename: a.storage_key.split("/").pop() ?? "attachment", size: 248_310, content_type: "application/pdf", download_path: `/api/v1/courses/${courseId}/assignments/${assignmentId}/attachments/legacy` }]
+        : [],
+      questions,
+      submission: null,
+      labs: Object.fromEntries(questions.filter((x) => x.kind === "lab").map((x) => [x.id, live ? settle(live) : null])),
+    };
+  }
+  const p = pages[assignmentId]!;
+  return { ...p, questions: p.questions.map((x) => ({ ...x, correct: teacherView() && x.kind === "choice" ? choiceKeys[x.id] ?? [] : null })) };
+}
+
+function draftOf(p: AssignmentPageOut): SubmissionDetailOut {
+  if (p.submission?.status === "submitted") throw new DemoError(409, "already turned in");
+  return (p.submission ??= {
+    id: "s-demo", user_id: me().id, status: "draft", grade: null, provisional: null,
+    submitted_at: new Date().toISOString(), turned_in_at: null, answers: [],
+  });
+}
+
+function upsertAnswer(sub: SubmissionDetailOut, questionId: string, change: Partial<AnswerOut>) {
+  let a = sub.answers.find((x) => x.question_id === questionId);
+  if (!a) {
+    a = { question_id: questionId, text: null, filename: null, choice_ids: null, instance_id: null, grade_check_id: null, awarded_percent: null, feedback: null, updated_at: null };
+    sub.answers.push(a);
+  }
+  Object.assign(a, change, { updated_at: new Date().toISOString() });
+}
+
+function retotal(p: AssignmentPageOut, sub: SubmissionDetailOut) {
+  const awards = p.questions.filter((x) => x.graded).map((x) => sub.answers.find((a) => a.question_id === x.id)?.awarded_percent ?? null);
+  const sum = awards.reduce<number>((t, v) => t + (v ?? 0), 0);
+  sub.grade = awards.every((v) => v !== null) ? sum : null;
+  sub.provisional = sub.grade === null ? sum : null;
+}
+
+const AP = String.raw`^\/courses\/([^/]+)\/assignments\/([^/]+)`;
+const page = (m: RegExpMatchArray) => (pageFor(m[1]!, m[2]!), pages[m[2]!]!);
+
+on("GET", new RegExp(AP + "$"), (m) => pageFor(m[1]!, m[2]!));
+on("PUT", new RegExp(AP + String.raw`\/submission\/answers\/([^/]+)$`), (m, b) => {
+  const body = (b ?? {}) as { text?: string; choice_ids?: string[] };
+  const sub = draftOf(page(m));
+  upsertAnswer(sub, m[3]!, body.text !== undefined ? { text: body.text } : { choice_ids: body.choice_ids ?? [] });
+  return sub;
+});
+on("PUT", new RegExp(AP + String.raw`\/submission\/answers\/([^/]+)\/file$`), (m, b) => {
+  const sub = draftOf(page(m));
+  const file = b instanceof FormData ? (b.get("file") as File | null) : null;
+  upsertAnswer(sub, m[3]!, { filename: file?.name ?? "upload.pdf" });
+  return sub;
+});
+on("POST", new RegExp(AP + String.raw`\/submission\/turn-in$`), (m) => {
+  const p = page(m);
+  const sub = draftOf(p);
+  for (const x of p.questions) {
+    if (x.kind !== "choice" || !x.graded) continue;
+    const picked = sub.answers.find((a) => a.question_id === x.id)?.choice_ids ?? [];
+    const key = choiceKeys[x.id] ?? [];
+    upsertAnswer(sub, x.id, { awarded_percent: picked.length === key.length && picked.every((c) => key.includes(c)) ? x.weight_percent : 0 });
+  }
+  sub.status = "submitted";
+  sub.turned_in_at = new Date().toISOString();
+  retotal(p, sub);
+  return sub;
+});
+on("PUT", new RegExp(AP + String.raw`\/questions$`), (m, b) => {
+  const p = page(m);
+  p.questions = ((b as { questions?: QuestionIn[] })?.questions ?? []).map((x, i): QuestionOut => {
+    const id = x.id ?? `q-new-${i}-${Date.now() % 100000}`;
+    if (x.kind === "choice") choiceKeys[id] = x.correct ?? [];
+    return { id, position: i, kind: x.kind, prompt_md: x.prompt_md, weight_percent: x.graded ? x.weight_percent : 0, graded: x.graded, lab_template_id: x.lab_template_id ?? null, choices: x.choices ?? [], correct: null };
+  });
+  return pageFor(m[1]!, m[2]!).questions;
+});
+on("POST", new RegExp(AP + String.raw`\/attachments$`), (m, b) => {
+  const p = page(m);
+  const files = b instanceof FormData ? (b.getAll("files") as File[]) : [];
+  const added = files.map((f, i) => ({
+    id: `att-${Date.now()}-${i}`, filename: f.name, size: f.size, content_type: f.type || "application/octet-stream",
+    download_path: `/api/v1/courses/${m[1]}/assignments/${m[2]}/attachments/demo` as const,
+  }));
+  p.attachments = [...p.attachments, ...added];
+  return added;
+});
+on("DELETE", new RegExp(AP + String.raw`\/attachments\/([^/]+)$`), (m) => {
+  const p = page(m);
+  p.attachments = p.attachments.filter((a) => a.id !== m[3]);
+  return undefined;
+});
+on("GET", new RegExp(AP + String.raw`\/submissions\/([^/]+)$`), (m): SubmissionDetailOut => {
+  const p = pageFor(m[1]!, m[2]!);
+  const row = F.gradebook(m[2]!).find((r) => r.submission_id === m[3]);
+  return {
+    id: m[3]!, user_id: row?.user_id ?? "", status: "submitted", grade: row?.grade ?? null, provisional: null,
+    submitted_at: row?.submitted_at ?? new Date().toISOString(), turned_in_at: row?.submitted_at ?? null,
+    answers: p.questions.map((x) => ({
+      question_id: x.id,
+      text: x.kind === "text" ? "Blocked the source with ufw, then confirmed with a second grep." : null,
+      filename: x.kind === "file" ? "worksheet.pdf" : null,
+      choice_ids: x.kind === "choice" ? ["a"] : null,
+      instance_id: null, grade_check_id: null,
+      awarded_percent: x.kind === "choice" ? x.weight_percent : null,
+      feedback: null, updated_at: null,
+    })),
+  };
+});
+on("POST", new RegExp(AP + String.raw`\/submissions\/([^/]+)\/answers\/([^/]+)\/grade$`), () => {
+  throw new DemoError(400, "Grading is read-only in this demo.");
+});
+
 
 // community
 on("GET", /^\/community\/writeups$/, () => S().writeups);

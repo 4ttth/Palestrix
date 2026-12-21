@@ -477,6 +477,40 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Courses roadmap M3: the assignment page (frontend)
+
+- New route `app/(app)/courses/[id]/assignments/[aid]/` (pre-rendered for the
+  demo fixtures in the works export). Students get the content, the files
+  (fetch -> blob downloads, since the token is a header), and one card per
+  question: text (saves on blur), choice (checkboxes, "select every answer
+  that applies"), file (200 MB client-side check), and lab (inline launch,
+  state, TTL, connect line, `GradingCard`, link to the full lab view). Turn in
+  locks the answers.
+- Teachers get the answer keys, a submissions panel (new
+  `GET …/submissions/{sid}`) with per-question points and feedback, and an
+  Edit mode: Markdown content, multi-file attachments, and a question editor
+  with a live weight total that blocks saving until graded weights are 100.
+- **D8 deviation:** the content editor is the plan's fallback (textarea +
+  Markdown toolbar + live preview), not TipTap; it adds no dependency. The
+  assignment route is 15.8 kB. Swapping in TipTap later stays scoped to
+  `ContentEditor` in the view.
+- Courses list and teacher assignment manager link titles to the page; the
+  create form now creates a (file-optional) assignment and opens its page.
+- Bug found in the walkthrough and fixed: two first saves racing (text on
+  blur + a choice click) both inserted a draft and the loser 500'd on the
+  unique (assignment, user) constraint. `_create_draft` now uses a savepoint
+  and reuses the winner's row; regression test added.
+- Verified: backend 193 passed; `tsc` clean; `npm run build:works` exports the
+  page; walked through against a seeded backend (teacher: create, content, two
+  attachments, text 40 / choice 20 / lab 40; student: download, answer, launch
+  the lab from the page, turn in -> 20 so far; teacher: grade text 35 + lab 40
+  -> 95). Demo export renders the page with the inline lab.
+- Not verified: the lab question being scored by the real checker from the
+  page (the seeded template has no published scheme; covered by the backend
+  test instead). Pre-existing: on SQLite, instance `expires_at` comes back
+  without a timezone and the browser reads it as local time, so the TTL shows
+  00:00:00 in a non-UTC timezone (Postgres deployments are unaffected).
+
 ### 2026-12-22 — Courses roadmap M2: the assignment as a page (backend)
 
 - New tables `assignment_attachments`, `assignment_questions`,

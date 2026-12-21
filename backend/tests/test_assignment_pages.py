@@ -201,6 +201,9 @@ def test_draft_turn_in_scores_choice_and_teacher_grades_text(client, teacher, st
     assert graded.status_code == 200, graded.text
     assert graded.json()["grade"] == 90
     assert [p["grade"] for p in posted] == [90]
+    detail = client.get(f"{base}/submissions/{sub['id']}", headers=teacher).json()
+    assert {x["question_id"]: x["feedback"] for x in detail["answers"]}[text_q] == "Mention the port."
+    assert client.get(f"{base}/submissions/{sub['id']}", headers=student).status_code == 403
     book = client.get(f"{base}/submissions", headers=teacher).json()
     assert book[0]["grade"] == 90
 
@@ -329,3 +332,27 @@ def test_lab_question_autograde_flows_into_the_answer(client, teacher, student):
         client.delete(f"/api/v1/instances/{inst['id']}", headers=student)
     finally:
         _restore_demo_provider()
+
+
+def test_racing_first_saves_share_one_draft(client, teacher, student):
+    """Two first saves landing together must not 500 on the unique
+    (assignment, user) constraint: the loser reuses the winner's draft."""
+    from palestrix.api.assignment_pages import _create_draft
+    from palestrix.models import Submission
+
+    course = _course(client, teacher, student)
+    assignment = _assignment(client, teacher, course)
+    me = client.get("/api/v1/auth/me", headers=student).json()["id"]
+    db = SessionLocal()
+    a = db.get(Assignment, assignment["id"])
+    first = _create_draft(db, a, me)
+    db.commit()
+    other = SessionLocal()
+    try:
+        # A second session that has not seen the first row yet.
+        second = _create_draft(other, other.get(Assignment, assignment["id"]), me)
+        assert second.id == first.id
+        assert other.query(Submission).filter_by(assignment_id=a.id, user_id=me).count() == 1
+    finally:
+        other.close()
+        db.close()

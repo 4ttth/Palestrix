@@ -7,6 +7,7 @@
  * role, so this view renders whatever the caller may see.
  */
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Topbar } from "@/components/shell/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -255,7 +256,11 @@ export function CoursesView() {
                           a.submissions > 0 && a.graded === a.submissions;
                         return (
                           <TableRow key={a.id}>
-                            <TableCell className="font-medium">{a.title}</TableCell>
+                            <TableCell className="font-medium">
+                              <Link href={`/courses/${selected.id}/assignments/${a.id}`} className="hover:text-accent hover:underline">
+                                {a.title}
+                              </Link>
+                            </TableCell>
                             <TableCell className="text-muted">
                               {KIND_LABEL[a.kind] ?? a.kind}
                             </TableCell>

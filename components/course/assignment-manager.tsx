@@ -17,6 +17,7 @@
  * explicit force and the UI should say why before asking again.
  */
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   Archive,
@@ -165,7 +166,7 @@ export function AssignmentManager({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate text-sm font-medium">{a.title}</p>
+                  <Link href={`/courses/${courseId}/assignments/${a.id}`} className="block truncate text-sm font-medium hover:text-accent hover:underline">{a.title}</Link>
                   <Badge variant={badge.variant}>{badge.label}</Badge>
                   <span className="text-[12px] text-muted">
                     {KIND_LABEL[a.kind]}

@@ -431,7 +431,7 @@ Each: files → work → tests → done when. Tick the box when merged.
   still passes untouched.
 - **Done when:** whole suite green with zero edits to existing tests.
 
-### [ ] M3 — Courses frontend: the assignment page
+### [x] M3 — Courses frontend: the assignment page
 
 - §3.4 route and components; TipTap per D8 (record the measured bundle delta
   in the PR description).

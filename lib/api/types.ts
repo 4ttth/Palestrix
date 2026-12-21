@@ -587,6 +587,83 @@ export type GradebookRowOut = {
   handle: string;
   name: string;
   grade: number | null;
+  status?: "draft" | "submitted";
+  provisional?: number | null;
   submitted_at: string;
   auto: GradeCheckOut | null;
 };
+
+// -- assignment pages (roadmap M2/M3) ---------------------------------------------
+
+export type QuestionKind = "text" | "file" | "lab" | "choice";
+
+export interface AttachmentOut {
+  id: string; // "legacy" for an assignment's pre-attachment single file
+  filename: string;
+  size: number;
+  content_type: string;
+  download_path: ApiPathString;
+}
+
+export interface QuestionChoice {
+  id: string;
+  label: string;
+}
+
+export interface QuestionOut {
+  id: string; // "virtual" for a legacy assignment's derived question
+  position: number;
+  kind: QuestionKind;
+  prompt_md: string;
+  weight_percent: number;
+  graded: boolean;
+  lab_template_id: string | null;
+  choices: QuestionChoice[];
+  correct: string[] | null; // teachers only
+}
+
+export interface QuestionIn {
+  id?: string;
+  kind: QuestionKind;
+  prompt_md: string;
+  weight_percent: number;
+  graded: boolean;
+  lab_template_id?: string | null;
+  choices?: QuestionChoice[];
+  correct?: string[];
+}
+
+export interface AnswerOut {
+  question_id: string;
+  text: string | null;
+  filename: string | null;
+  choice_ids: string[] | null;
+  instance_id: string | null;
+  grade_check_id: string | null;
+  awarded_percent: number | null;
+  feedback: string | null;
+  updated_at: string | null;
+}
+
+export interface SubmissionDetailOut {
+  id: string;
+  user_id: string;
+  status: "draft" | "submitted";
+  grade: number | null;
+  provisional: number | null;
+  submitted_at: string;
+  turned_in_at: string | null;
+  answers: AnswerOut[];
+}
+
+export interface AssignmentPageOut {
+  assignment: AssignmentOut;
+  body_md: string;
+  attachments: AttachmentOut[];
+  questions: QuestionOut[];
+  submission: SubmissionDetailOut | null;
+  labs: Record<string, InstanceOut | null>;
+}
+
+/** A path the API hands back for the client to fetch (download links). */
+export type ApiPathString = `/api/v1/${string}`;
