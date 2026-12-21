@@ -477,6 +477,30 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Authoring roadmap M5: Proxmox calls for authoring
+
+- `orchestration/proxmox.py`: `start` (factored out of `provision`),
+  `snapshot` (disk-only, `vmstate=0`), `rollback`, `delete_snapshot`,
+  `clone_from_snapshot` (`full=1&snapname=`), `convert_to_template` (waits when
+  PVE returns a task), `agent_exec` (repeated `command` params, polls
+  `exec-status` until `exited`, refuses truncated output or more than 8 MB,
+  times out), and `read_commands` (runs `ausearch -k palestrix -i`; "<no
+  matches>" is an empty list).
+- `parse_ausearch(text)` is a pure function: records split on `----`, argv
+  from the EXECVE line (shell-style split, so quoted arguments keep their
+  spaces), `auid` from the SYSCALL line, serial and time from `msg=audit(...)`.
+- `check()` now appends the authoring privileges the token lacks
+  (`VM.Snapshot`, `VM.GuestAgent.Unrestricted`/`VM.Monitor`) when
+  `/access/permissions` answers; it stays quiet when the API won't say.
+  install-usecase-a documents both privileges and a custom role.
+- **Open:** `backend/tests/fixtures/ausearch-sample.txt` is *synthetic*,
+  written to the documented `ausearch -i` format. The plan asks for a capture
+  from a real Debian 12 VM with auditd 3.0.9: replace it when building
+  `debian12-author` (M6), and confirm how interpreted output renders an
+  argument with spaces (the parser assumes double quotes).
+- Tests are in a new `tests/test_proxmox_authoring.py` (own MockTransport)
+  rather than `test_orchestration.py`. Backend 196 → 205 passed.
+
 ### 2026-12-22 — Courses roadmap M4: student dashboard deadlines
 
 - `GET /api/v1/courses/deadlines` (students only; 403 otherwise): the

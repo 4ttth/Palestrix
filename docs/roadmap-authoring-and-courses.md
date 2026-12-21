@@ -461,7 +461,7 @@ Each: files → work → tests → done when. Tick the box when merged.
 - **Done when:** suite green, build green, a student dashboard shows no launch
   panel.
 
-### [ ] M5 — Proxmox provider: the calls authoring needs
+### [x] M5 — Proxmox provider: the calls authoring needs
 
 All in `orchestration/proxmox.py`, each with a `MockTransport` route and a test
 in `test_orchestration.py`:

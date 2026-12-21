@@ -149,6 +149,15 @@ No VLAN-capable switch is needed — tenant VLANs are filtered inside the host's
    clones fail `403 Permission check failed (/storage/..., Datastore.AllocateSpace)`),
    and `Datastore.AllocateTemplate` for admin ISO uploads.
 
+   **Lab authoring** (teachers building a VM lab by doing it, roadmap M5+)
+   additionally snapshots VMs and runs commands inside them through the QEMU
+   guest agent. That needs `VM.Snapshot` and guest-agent command execution:
+   `VM.GuestAgent.Unrestricted` on PVE 9, `VM.Monitor` on PVE 8. The admin
+   console's Proxmox connection check lists whichever of these the token
+   lacks; if your role is missing one, add it with a custom role, e.g.
+   `pveum role add PalestrixAuthoring -privs "VM.Snapshot VM.GuestAgent.Unrestricted"`
+   and `pveum aclmod /vms -user palestrix@pve -role PalestrixAuthoring`.
+
    > **Privilege separation.** With `--privsep 1` the token needs its **own**
    > ACL entries, and its effective rights are the **intersection** of the
    > user's and the token's — so a role granted only to the token (or only to
