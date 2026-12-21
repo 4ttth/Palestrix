@@ -150,6 +150,20 @@ on("POST", /^\/instances\/([^/]+)\/grade$/, (m) => ({ ...F.GRADING.result!, id: 
 
 // courses
 on("GET", /^\/courses$/, () => F.COURSES);
+on("GET", /^\/courses\/deadlines$/, () => {
+  if (me().role !== "student") throw new DemoError(403, "deadlines are a student view");
+  const states = ["draft", "not_started", "graded", "not_started", "submitted", "not_started"] as const;
+  const rows = F.COURSES.flatMap((c) =>
+    (F.ASSIGNMENTS[c.id] ?? [])
+      .filter((a) => a.status !== "archived")
+      .map((a, i) => {
+        const state = pages[a.id]?.submission?.status === "submitted" ? "submitted" : pages[a.id]?.submission ? "draft" : states[i % states.length]!;
+        return { assignment_id: a.id, course_id: c.id, course_code: c.code, course_title: c.title, title: a.title, kind: a.kind, due_at: a.due_at, status: a.status, state, grade: state === "graded" ? 92 : null };
+      })
+  );
+  return rows.sort((x, y) => (x.due_at ?? "9999").localeCompare(y.due_at ?? "9999"));
+});
+
 on("POST", /^\/courses$/, (_m, b) => ({ ...F.COURSES[0], id: "c-new", ...(b as object), students: 0, assignments: 0 }));
 on("GET", /^\/courses\/([^/]+)\/assignments$/, (m) => F.ASSIGNMENTS[m[1]!] ?? []);
 on("POST", /^\/courses\/([^/]+)\/assignments$/, (m, b) => ({ ...F.ASSIGNMENTS["c-ethhack"]![1], id: "a-new", course_id: m[1]!, ...(b as object), submissions: 0, graded: 0 }));

@@ -446,7 +446,7 @@ Each: files → work → tests → done when. Tick the box when merged.
   launches the lab from the page, turns in; teacher grades the text answer and
   sees the total.
 
-### [ ] M4 — Student dashboard deadlines
+### [x] M4 — Student dashboard deadlines
 
 - `api/courses.py`: `GET /courses/deadlines` (§3.5), `schemas.DeadlineOut`.
 - `app/(app)/dashboard/view.tsx`: for `role === "student"` replace

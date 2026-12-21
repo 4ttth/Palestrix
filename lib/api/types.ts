@@ -667,3 +667,18 @@ export interface AssignmentPageOut {
 
 /** A path the API hands back for the client to fetch (download links). */
 export type ApiPathString = `/api/v1/${string}`;
+
+export type DeadlineState = "not_started" | "draft" | "submitted" | "graded";
+
+export interface DeadlineOut {
+  assignment_id: string;
+  course_id: string;
+  course_code: string;
+  course_title: string;
+  title: string;
+  kind: string;
+  due_at: string | null;
+  status: string;
+  state: DeadlineState;
+  grade: number | null;
+}

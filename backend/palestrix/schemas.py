@@ -187,6 +187,21 @@ class GradeIn(BaseModel):
     grade: int = Field(ge=0, le=100)
 
 
+class DeadlineOut(BaseModel):
+    """One assignment on the student dashboard (roadmap M4)."""
+
+    assignment_id: str
+    course_id: str
+    course_code: str
+    course_title: str
+    title: str
+    kind: str
+    due_at: datetime | None
+    status: str  # the assignment's open|closed
+    state: str  # not_started|draft|submitted|graded, for the caller
+    grade: int | None = None
+
+
 # -- assignment pages (roadmap M2) -------------------------------------------------
 
 

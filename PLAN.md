@@ -477,6 +477,21 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Courses roadmap M4: student dashboard deadlines
+
+- `GET /api/v1/courses/deadlines` (students only; 403 otherwise): the
+  caller's non-archived assignments with course code/title, due date and a
+  state (`not_started|draft|submitted|graded`, plus the grade when graded).
+  Default window: overdue and not turned in, due in the next 30 days, or
+  undated and not turned in; `?all=true` lists everything. Sorted by due date,
+  undated last. SQLite's zone-less datetimes are read as UTC.
+- `components/course/deadlines-panel.tsx` ("Due soon") replaces the lab
+  launcher on the student dashboard; overdue work is in the danger colour.
+  Teachers and admins keep `LaunchPanel`; the active-lab strip stays for all.
+- Verified: backend 196 passed (3 new in `test_deadlines.py`); `tsc` clean;
+  `build:works` green; seen on a seeded backend with an overdue and an upcoming
+  assignment.
+
 ### 2026-12-22 — Courses roadmap M3: the assignment page (frontend)
 
 - New route `app/(app)/courses/[id]/assignments/[aid]/` (pre-rendered for the

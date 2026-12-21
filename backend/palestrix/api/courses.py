@@ -96,6 +96,82 @@ def list_courses(
     return [_course_out(db, c) for c in rows]
 
 
+@router.get("/deadlines", response_model=list[schemas.DeadlineOut])
+def deadlines(
+    all: bool = False,
+    principal: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    """What the student has due across their enrolments, soonest first (no due
+    date last). By default: anything overdue and not yet turned in, anything due
+    in the next 30 days, and undated work not yet turned in; ``all=true`` lists
+    every non-archived assignment. Students only: a teacher's view of due work
+    is the gradebook."""
+    from datetime import datetime, timedelta, timezone
+
+    if principal.role is not Role.student:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "deadlines are a student view")
+    rows = db.execute(
+        select(Assignment, Course)
+        .join(Course, Course.id == Assignment.course_id)
+        .join(Enrollment, Enrollment.course_id == Course.id)
+        .where(Enrollment.user_id == principal.user_id, Assignment.status != "archived")
+    ).all()
+    subs = {
+        s.assignment_id: s
+        for s in db.scalars(
+            select(Submission).where(
+                Submission.user_id == principal.user_id,
+                Submission.assignment_id.in_([a.id for a, _ in rows] or [""]),
+            )
+        )
+    }
+    now = datetime.now(timezone.utc)
+    horizon = now + timedelta(days=30)
+
+    def aware(dt: datetime | None) -> datetime | None:
+        if dt is None:
+            return None
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)  # SQLite drops the zone
+
+    out = []
+    for assignment, course in rows:
+        sub = subs.get(assignment.id)
+        if sub is None:
+            state = "not_started"
+        elif (sub.status or "submitted") == "draft":
+            state = "draft"
+        elif sub.grade is not None:
+            state = "graded"
+        else:
+            state = "submitted"
+        due = aware(assignment.due_at)
+        pending = state in ("not_started", "draft")
+        if not all and not (
+            (due is None and pending)
+            or (due is not None and due < now and pending)
+            or (due is not None and now <= due <= horizon)
+        ):
+            continue
+        out.append(
+            schemas.DeadlineOut(
+                assignment_id=assignment.id,
+                course_id=course.id,
+                course_code=course.code,
+                course_title=course.title,
+                title=assignment.title,
+                kind=assignment.kind,
+                due_at=due,
+                status=assignment.status,
+                state=state,
+                grade=sub.grade if sub is not None and state == "graded" else None,
+            )
+        )
+    far = datetime.max.replace(tzinfo=timezone.utc)
+    out.sort(key=lambda d: (d.due_at is None, d.due_at or far, d.title))
+    return out
+
+
 @router.get("/{course_id}/roster", response_model=list[schemas.RosterRowOut])
 def roster(
     course_id: str,
