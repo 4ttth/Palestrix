@@ -90,6 +90,9 @@ def status_for(db: Session, module: Module, user_id: str) -> GateStatus:
             Instance.template_id == template.id,
         )
     )
-    status.best_percent = int(best) if best is not None else None
-    status.passed = best is not None and int(best) >= module.pass_percent
+    # An authored lab can total less than 100 when it shares an assignment
+    # with a quiz (roadmap D3); score it as a fraction of its own total.
+    target = scheme.target_percent or 100
+    status.best_percent = int(best) * 100 // target if best is not None else None
+    status.passed = status.best_percent is not None and status.best_percent >= module.pass_percent
     return status

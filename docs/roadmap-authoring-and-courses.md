@@ -395,7 +395,7 @@ Each: files → work → tests → done when. Tick the box when merged.
   round-trip; oversize upload → 413 without writing the object.
 - **Done when:** suite green; no route uses `Storage.get()` for course files.
 
-### [ ] M2 — Courses backend: content, attachments, questions, answers
+### [x] M2 — Courses backend: content, attachments, questions, answers
 
 - `models.py`: §3.2 tables and columns.
 - `schemas.py`: `AssignmentPageOut`, `AttachmentOut`, `QuestionIn/Out`

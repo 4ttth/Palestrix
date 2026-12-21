@@ -145,6 +145,7 @@ class AssignmentIn(BaseModel):
     kind: str = Field(default="file", pattern="^(file|quiz|lab|writeup)$")
     due_at: datetime | None = None
     lab_template_id: str | None = None
+    body_md: str = Field(default="", max_length=200_000)
 
 
 class AssignmentUpdateIn(BaseModel):
@@ -158,6 +159,7 @@ class AssignmentUpdateIn(BaseModel):
     due_at: datetime | None = None
     lab_template_id: str | None = None
     status: str | None = Field(default=None, pattern="^(open|closed|archived)$")
+    body_md: str | None = Field(default=None, max_length=200_000)
 
 
 class AssignmentOut(ORMModel):
@@ -183,6 +185,95 @@ class SubmissionOut(ORMModel):
 
 class GradeIn(BaseModel):
     grade: int = Field(ge=0, le=100)
+
+
+# -- assignment pages (roadmap M2) -------------------------------------------------
+
+
+class AttachmentOut(BaseModel):
+    id: str  # "legacy" for an assignment's pre-attachment single file
+    filename: str
+    size: int
+    content_type: str
+    download_path: str
+
+
+class ChoiceIn(BaseModel):
+    id: str = Field(min_length=1, max_length=32)
+    label: str = Field(min_length=1, max_length=2000)
+
+
+class QuestionIn(BaseModel):
+    """One question in a PUT of the whole ordered set. ``id`` keeps an
+    existing question (and its answers); omit it to add a new one."""
+
+    id: str | None = None
+    kind: str = Field(pattern="^(text|file|lab|choice)$")
+    prompt_md: str = Field(default="", max_length=50_000)
+    weight_percent: int = Field(default=0, ge=0, le=100)
+    graded: bool = True
+    lab_template_id: str | None = None
+    choices: list[ChoiceIn] = Field(default_factory=list)
+    correct: list[str] = Field(default_factory=list)  # choice ids; the answer key
+
+
+class QuestionsIn(BaseModel):
+    questions: list[QuestionIn]
+
+
+class QuestionOut(BaseModel):
+    id: str  # "virtual" for a legacy assignment's derived question
+    position: int
+    kind: str
+    prompt_md: str
+    weight_percent: int
+    graded: bool
+    lab_template_id: str | None
+    choices: list[dict]
+    correct: list[str] | None = None  # teachers only; never sent to students
+
+
+class AnswerIn(BaseModel):
+    text: str | None = Field(default=None, max_length=200_000)
+    choice_ids: list[str] | None = None
+
+
+class AnswerOut(BaseModel):
+    question_id: str
+    text: str | None
+    filename: str | None
+    choice_ids: list[str] | None
+    instance_id: str | None
+    grade_check_id: str | None
+    awarded_percent: int | None
+    feedback: str | None
+    updated_at: datetime | None
+
+
+class AnswerGradeIn(BaseModel):
+    awarded_percent: int = Field(ge=0, le=100)
+    feedback: str | None = Field(default=None, max_length=20_000)
+
+
+class SubmissionDetailOut(BaseModel):
+    id: str
+    user_id: str
+    status: str  # draft|submitted
+    grade: int | None
+    provisional: int | None  # partial sum while some graded answers await a grade
+    submitted_at: datetime
+    turned_in_at: datetime | None
+    answers: list[AnswerOut]
+
+
+class AssignmentPageOut(BaseModel):
+    assignment: "AssignmentOut"
+    body_md: str
+    attachments: list[AttachmentOut]
+    questions: list[QuestionOut]
+    submission: SubmissionDetailOut | None
+    # question id -> the caller's live instance of that lab question's template
+    labs: dict[str, "InstanceOut | None"]
 
 
 class EnrollIn(BaseModel):
@@ -361,6 +452,8 @@ class GradebookRowOut(BaseModel):
     handle: str
     name: str
     grade: int | None
+    status: str = "submitted"  # draft|submitted
+    provisional: int | None = None  # partial total while answers await grading
     submitted_at: datetime
     auto: GradeCheckOut | None = None
 
@@ -835,3 +928,7 @@ class WebhookDeliveryOut(ORMModel):
     status: str
     attempts: int
     created_at: datetime
+
+
+# AssignmentPageOut names InstanceOut, which is declared further down.
+AssignmentPageOut.model_rebuild()

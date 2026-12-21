@@ -207,15 +207,10 @@ def publish_scheme(
     _require_scheme_owner(db, principal, scheme)
     if scheme.status == "published":
         raise HTTPException(status.HTTP_409_CONFLICT, "already published")
+    from ..grading.weights import validate_weights
+
     total = sum(item.weight_percent for item in _items(db, scheme))
-    if total != 100:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "error": "weights_must_total_100",
-                "total": total,
-            },
-        )
+    validate_weights(total, scheme.target_percent or 100)
     scheme.status = "published"
     scheme.published_at = utcnow()
     db.commit()

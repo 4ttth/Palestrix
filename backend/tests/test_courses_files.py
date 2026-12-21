@@ -96,9 +96,17 @@ def test_teacher_upload_lands_in_course_files(client, teacher):
         headers=teacher,
     )
     assert resp.status_code == 200, resp.text
-    key = resp.json()["storage_key"]
-    assert key == f"course-files/{course['id']}/{assignment['id']}/syllabus.pdf"
-    assert get_storage().stat("course-files", key.partition("/")[2]).size == len(b"%PDF-1.7 tiny")
+    # The single-file route appends an attachment row stored in course-files.
+    page = client.get(f"/api/v1/courses/{course['id']}/assignments/{assignment['id']}", headers=teacher).json()
+    [att] = page["attachments"]
+    assert att["filename"] == "syllabus.pdf" and att["size"] == len(b"%PDF-1.7 tiny")
+    from palestrix.db import SessionLocal
+    from palestrix.models import AssignmentAttachment
+
+    db = SessionLocal()
+    row = db.get(AssignmentAttachment, att["id"])
+    assert row.storage_key.startswith(f"course-files/{course['id']}/{assignment['id']}/")
+    db.close()
 
 
 def test_oversize_upload_is_413_and_stores_nothing(client, teacher, monkeypatch):

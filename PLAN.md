@@ -477,6 +477,39 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Courses roadmap M2: the assignment as a page (backend)
+
+- New tables `assignment_attachments`, `assignment_questions`,
+  `submission_answers`; additive columns `Assignment.body_md`,
+  `Submission.status` (default `submitted`, so old rows read as turned in),
+  `Submission.turned_in_at`, `GradingScheme.target_percent` (100) and
+  `.source` (`upload`), `LabTemplate.audited` (False).
+- `courses_grading.py` holds the legacy shims (a `storage_key`-only
+  assignment shows one attachment with id `legacy`; a question-less one shows
+  one `virtual` question derived from `kind`, materialised on first write),
+  choice scoring, `recompute` and the shared `post_grade` tail.
+- `api/assignment_pages.py` (same `/courses` prefix): page GET (answer key
+  stripped for students), multi-file attachments (add, delete, streamed
+  download), `PUT …/questions` (graded weights total 100; removing an answered
+  question needs `force`), draft answers, `…/answers/{qid}/file` for file
+  answers, turn-in (scores choice, grades lab questions from the running
+  instance), per-answer teacher grading, answer-file download.
+  **Deviation from §3.3:** file answers use their own `…/file` route rather
+  than multipart on the same PUT path.
+- `grading.write_back` grades the lab *question*: award =
+  `total_percent * weight // target_percent`, upserted on the answer, then the
+  total is recomputed. Legacy `kind="lab"` assignments still match through the
+  virtual question. `publish_scheme` checks `== target_percent` via the shared
+  `grading/weights.py::validate_weights`; the academy gate normalises by
+  `target_percent`.
+- Old routes kept: `POST …/attachment` appends an attachment row; `POST
+  …/submissions` creates and turns in, filing the text under the first text
+  question when one exists. The gradebook rows gain `status` and
+  `provisional`.
+- Verified: backend suite 181 → 192 passed; no pre-existing test edited
+  (`test_partial_credit_end_to_end` untouched and green). The M1 upload test
+  was updated for the attachment-row behaviour.
+
 ### 2026-12-21 — Courses roadmap M1: storage and course-file plumbing
 
 - `docs/roadmap-authoring-and-courses.md` M1 landed. `Storage` gains `open()`

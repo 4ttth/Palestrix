@@ -197,9 +197,51 @@ class Assignment(Base):
     # the student's course view. Deleting is a separate, destructive act —
     # closing is what a teacher usually means, and it keeps the gradebook.
     status: Mapped[str] = mapped_column(String(16), default="open")
+    # The assignment page's own content, as Markdown (rendered through React
+    # elements only, so it carries the existing XSS guarantee).
+    body_md: Mapped[str] = mapped_column(Text, default="")
 
 
 ASSIGNMENT_STATUSES = ("open", "closed", "archived")
+QUESTION_KINDS = ("text", "file", "lab", "choice")
+
+
+class AssignmentAttachment(Base):
+    """One teacher file on an assignment page (many per assignment). Legacy
+    assignments that only have ``Assignment.storage_key`` present it as a
+    virtual attachment instead (courses_grading.effective_attachments)."""
+
+    __tablename__ = "assignment_attachments"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    assignment_id: Mapped[str] = mapped_column(ForeignKey("assignments.id"), index=True)
+    storage_key: Mapped[str] = mapped_column(String(512))  # bucket/key
+    filename: Mapped[str] = mapped_column(String(256))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    content_type: Mapped[str] = mapped_column(String(128), default="application/octet-stream")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AssignmentQuestion(Base):
+    """One part of an assignment the student answers. Graded questions'
+    weights total 100; ungraded ones never count. ``answer_key`` is never
+    serialised to students."""
+
+    __tablename__ = "assignment_questions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    assignment_id: Mapped[str] = mapped_column(ForeignKey("assignments.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    kind: Mapped[str] = mapped_column(String(16))  # text|file|lab|choice
+    prompt_md: Mapped[str] = mapped_column(Text, default="")
+    weight_percent: Mapped[int] = mapped_column(Integer, default=0)
+    graded: Mapped[bool] = mapped_column(Boolean, default=True)
+    lab_template_id: Mapped[str | None] = mapped_column(
+        ForeignKey("lab_templates.id"), nullable=True
+    )
+    choices: Mapped[list] = mapped_column(JSON, default=list)  # [{"id","label"}]
+    answer_key: Mapped[dict] = mapped_column(JSON, default=dict)  # {"correct": [ids]}
 
 
 class Submission(Base):
@@ -214,6 +256,34 @@ class Submission(Base):
     grade: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0-100
     graded_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # draft|submitted. Defaults to "submitted" so every row written before
+    # answers existed reads as turned in. ``submitted_at`` is "first saved";
+    # ``turned_in_at`` is when the student turned the work in.
+    status: Mapped[str] = mapped_column(String(16), default="submitted")
+    turned_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SubmissionAnswer(Base):
+    """A student's answer to one question. ``awarded_percent`` is None until
+    graded (by the teacher, the choice key, or the lab checker)."""
+
+    __tablename__ = "submission_answers"
+    __table_args__ = (UniqueConstraint("submission_id", "question_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    submission_id: Mapped[str] = mapped_column(ForeignKey("submissions.id"), index=True)
+    question_id: Mapped[str] = mapped_column(ForeignKey("assignment_questions.id"), index=True)
+    text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    filename: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    choice_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    instance_id: Mapped[str | None] = mapped_column(ForeignKey("instances.id"), nullable=True)
+    grade_check_id: Mapped[str | None] = mapped_column(ForeignKey("grade_checks.id"), nullable=True)
+    awarded_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
 
 
 # --------------------------------------------------------------------------
@@ -289,6 +359,9 @@ class LabTemplate(Base):
     vm_template: Mapped[str | None] = mapped_column(String(128), nullable=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # The template ships auditd and gives the student no root, so its command
+    # log can be trusted for command rubric items (roadmap D7).
+    audited: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Instance(Base):
@@ -355,6 +428,11 @@ class GradingScheme(Base):
     published_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # What the published items total (roadmap D3). 100 for every uploaded
+    # scheme; an authored lab that shares its assignment with a quiz totals
+    # less, and the lab question's weight equals it.
+    target_percent: Mapped[int] = mapped_column(Integer, default=100)
+    source: Mapped[str] = mapped_column(String(16), default="upload")  # upload|authored
 
 
 class RubricItem(Base):
