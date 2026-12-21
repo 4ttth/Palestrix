@@ -11,11 +11,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "rounded-full bg-accent text-accent-foreground hover:opacity-90",
+        primary: "rounded-full bg-accent text-accent-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:bg-accent-hover",
         secondary:
-          "rounded-full border border-border bg-surface text-foreground hover:bg-surface-2",
+          "rounded-full border border-border-strong bg-transparent text-foreground hover:border-muted hover:bg-surface-2",
         outline:
-          "rounded-(--radius-input) border border-border bg-surface text-foreground hover:bg-surface-2",
+          "rounded-(--radius-input) border border-border-strong bg-surface text-foreground hover:border-muted hover:bg-surface-2",
         ghost: "rounded-(--radius-input) text-foreground hover:bg-surface-2",
         destructive:
           "rounded-(--radius-input) bg-danger text-danger-foreground hover:opacity-90",

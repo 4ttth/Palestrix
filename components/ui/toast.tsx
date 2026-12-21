@@ -199,8 +199,7 @@ function ToastRow({
           : undefined,
       }}
       className={cn(
-        "pointer-events-auto flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-(--radius-card) border border-l-4 border-border bg-surface px-4 py-3 shadow-lg",
-        tone.ring,
+        "pointer-events-auto flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-(--radius-card) border border-border-strong bg-surface-2 px-4 py-3 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.85)]",
         !leaving && tone.enter
       )}
     >

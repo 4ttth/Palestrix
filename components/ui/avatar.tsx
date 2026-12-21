@@ -39,8 +39,8 @@ function Avatar({
         className
       )}
       style={{
-        backgroundColor: `oklch(0.93 0.03 ${hue} / 0.9)`,
-        color: `oklch(0.42 0.09 ${hue})`,
+        backgroundColor: `oklch(0.3 0.06 ${hue})`,
+        color: `oklch(0.88 0.08 ${hue})`,
       }}
     >
       {initials}

@@ -24,6 +24,7 @@ import { useSession } from "@/lib/api/session";
 import { useNav } from "./nav-context";
 import type { InstanceOut } from "@/lib/api/types";
 import { DEMO } from "@/lib/demo/api";
+import { BrandMark } from "@/components/site/brand";
 
 /*
  * Product sidebar, live: the Active lab entry tracks the caller's newest
@@ -50,7 +51,7 @@ function NavGroup({
 }) {
   return (
     <div>
-      <p className="px-3 text-[11px] font-medium text-muted">{title}</p>
+      <p className="px-3 font-mono text-[11px] uppercase tracking-wider text-faint">{title}</p>
       <ul className="mt-1.5 space-y-0.5">
         {items.map((item) => {
           const active = pathname.startsWith(item.href.split("/").slice(0, 3).join("/"));
@@ -146,8 +147,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
 function Wordmark() {
   return (
-    <Link href="/dashboard" className="text-[15px] font-semibold tracking-tight">
-      Palestr<span className="text-accent">IX</span>
+    <Link href="/dashboard" className="flex items-center gap-2.5 text-[16px] font-bold tracking-tight">
+      <BrandMark size={22} />
+      <span>Palestr<span className="text-accent">IX</span></span>
     </Link>
   );
 }

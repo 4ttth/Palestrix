@@ -255,7 +255,29 @@
  * indefinite ones are switched off entirely instead of spinning invisibly,
  * and the two that exist purely to delight are dropped to a plain fade.
  */
+/* -- meters ------------------------------------------------------------------ */
+
+/* A progress fill grows from its start edge on first paint, so a page of meters reads as
+ * measured rather than printed. */
+@keyframes plx-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.plx-fill {
+  transform-origin: 0 50%;
+  animation: plx-fill 900ms var(--ease-swift) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .plx-fill {
+    animation: none;
+  }
+
   .plx-breathe,
   .plx-skeleton {
     animation: none;

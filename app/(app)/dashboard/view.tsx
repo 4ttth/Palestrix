@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Avatar } from "@/components/ui/avatar";
 import { Countdown } from "@/components/lab/Countdown";
+import { TtlRing } from "@/components/lab/TtlRing";
 import { PluginSlot } from "@/components/plugins/PluginSlot";
 import { Empty, LoadFailed, Loading } from "@/components/ui/async";
 import { useToast } from "@/components/ui/toast";
@@ -107,7 +108,7 @@ function LaunchPanel() {
   }
 
   return (
-    <Card className="border-l-2 border-l-accent">
+    <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <RocketLaunch size={18} className="text-accent" />
@@ -185,10 +186,18 @@ export function DashboardView() {
         )}
         {instances.data && !active && <LaunchPanel />}
         {active && (
-          <Card className="border-l-2 border-l-accent">
-            <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-5">
+          <Card className="relative overflow-hidden">
+            {/* faint range grid behind the strip: the lab is a machine on the class network */}
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(143,155,255,0.10)_1px,transparent_1.5px)] [background-size:22px_22px] [mask-image:linear-gradient(90deg,transparent,#000_60%)]" />
+            <CardContent className="relative flex flex-wrap items-center justify-between gap-4 pt-5">
               <div className="flex items-center gap-4">
-                <Cube size={22} className="text-accent" />
+                {active.expires_at ? (
+                  <TtlRing createdAt={active.created_at} expiresAt={active.expires_at}>
+                    <Cube size={20} className="text-accent" />
+                  </TtlRing>
+                ) : (
+                  <Cube size={22} className="text-accent" />
+                )}
                 <div>
                   <p className="text-sm font-semibold tracking-tight">
                     {active.template_title || active.template_slug}

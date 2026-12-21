@@ -514,15 +514,7 @@ function ReportDetail({
 
   return (
     <div className="min-w-0 space-y-6">
-      <Card
-        className={
-          report.verdict === "malicious"
-            ? "border-l-2 border-l-expired"
-            : report.verdict === "suspicious"
-              ? "border-l-2 border-l-palestras"
-              : "border-l-2 border-l-running"
-        }
-      >
+      <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">

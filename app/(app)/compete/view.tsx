@@ -172,7 +172,7 @@ export function CompeteView() {
         {event && (
           <>
             {/* Event header */}
-            <Card className="border-l-2 border-l-palestras">
+            <Card>
               <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-5">
                 <div>
                   <p className="text-sm font-semibold tracking-tight">
