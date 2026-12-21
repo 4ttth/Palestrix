@@ -265,12 +265,34 @@ def _read_hashes(
 
 
 def _item_paths(item: RubricItem) -> list[str]:
+    if "command" in item.checks:
+        return []  # command items read the audit log, not files
     if "marker" in item.checks:
         return [item.checks["marker"]]
     return [f["path"] for f in item.checks.get("files", [])]
 
 
-def _item_passed(item: RubricItem, observed: dict[str, str | None]) -> bool:
+def _read_commands(db: "Session", instance: Instance, template: LabTemplate) -> list[list[str]] | None:
+    """Every argv the student ran (roadmap D2/M7), or None when this provider
+    cannot say, in which case command items fail closed as "unavailable"."""
+    provider = provider_for_kind(template.kind)
+    read = getattr(provider, "read_commands", None) if provider else None
+    if not callable(read):
+        return None
+    try:
+        return [e.get("argv") or [] for e in read(db, instance)]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("command probe failed for %s: %s", instance.id, exc)
+        return None
+
+
+def _item_passed(
+    item: RubricItem, observed: dict[str, str | None], commands: list[list[str]] | None = None
+) -> bool:
+    if "command" in item.checks:
+        from .authoring import command_matches
+
+        return any(command_matches(item.checks["command"], argv) for argv in (commands or []))
     if "marker" in item.checks:
         return observed.get(item.checks["marker"]) == item.checks["token_sha256"]
     files = item.checks.get("files", [])
@@ -298,20 +320,22 @@ def run_checks(
         .order_by(RubricItem.position)
     ).all()
     paths = sorted({p for item in items for p in _item_paths(item)})
-    observed = _read_hashes(db, instance, template, paths)
+    observed = _read_hashes(db, instance, template, paths) if paths else {}
+    commands = (
+        _read_commands(db, instance, template)
+        if any("command" in item.checks for item in items)
+        else []
+    )
 
     breakdown, total = [], 0
     for item in items:
-        passed = _item_passed(item, observed)
-        total += item.weight_percent if passed else 0
-        breakdown.append(
-            {
-                "key": item.key,
-                "title": item.title,
-                "weight_percent": item.weight_percent,
-                "passed": passed,
-            }
-        )
+        row = {"key": item.key, "title": item.title, "weight_percent": item.weight_percent}
+        if "command" in item.checks and commands is None:
+            row.update(passed=False, error="unavailable")
+        else:
+            row["passed"] = _item_passed(item, observed, commands)
+        total += item.weight_percent if row["passed"] else 0
+        breakdown.append(row)
     check = GradeCheck(
         scheme_id=scheme.id,
         instance_id=instance.id,
@@ -325,8 +349,8 @@ def run_checks(
     add_log(
         db,
         instance.id,
-        f"autograde ({trigger}): {total}/100 — {done} of {len(breakdown)} objectives",
-        level="ok" if total == 100 else "warn",
+        f"autograde ({trigger}): {total}/{scheme.target_percent or 100} — {done} of {len(breakdown)} objectives",
+        level="ok" if total == (scheme.target_percent or 100) else "warn",
     )
     return check
 

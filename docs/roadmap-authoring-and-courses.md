@@ -522,7 +522,7 @@ in `test_orchestration.py`:
 - **Done when:** suite green; recipe reviewed against the real cluster by the
   owner (flag it in the PR — the model cannot build the golden image).
 
-### [ ] M7 — Capture, diff, candidates, and the command check
+### [x] M7 — Capture, diff, candidates, and the command check
 
 - `api/authoring.py`: `POST /sessions/{id}/capture/unsolved`,
   `POST /sessions/{id}/capture/solved`, `POST /sessions/{id}/reset-to-unsolved`,

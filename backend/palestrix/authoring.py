@@ -159,3 +159,117 @@ def idle_authoring(db: Session, *, now: datetime | None = None) -> list[str]:
         stopped.append(session.id)
     db.commit()
     return stopped
+
+
+# -- captures (roadmap M7) -----------------------------------------------------
+
+MANIFEST = "/usr/local/sbin/palestrix-manifest"
+PREVIEW_LIMIT = 64 * 1024
+CAPTURE_CALLS = ("agent_exec", "read_commands")
+
+
+def _capture_provider():
+    provider = vm_provider()
+    if provider is None or not all(callable(getattr(provider, c, None)) for c in CAPTURE_CALLS):
+        raise AuthoringUnavailable("captures need a VM provider with guest-agent exec and audit reads (Proxmox)")
+    return provider
+
+
+def _snapshot_fresh(provider, vmid: int, name: str, description: str) -> None:
+    """Retaking a capture replaces its snapshot."""
+    try:
+        provider.delete_snapshot(vmid, name)
+    except Exception:  # noqa: BLE001 -- usually "does not exist"
+        pass
+    provider.snapshot(vmid, name, description)
+
+
+def _manifest(provider, vmid: int) -> dict:
+    from .grading.authoring import parse_manifest
+
+    code, out, err = provider.agent_exec(vmid, [MANIFEST], timeout=900)
+    if code != 0:
+        raise RuntimeError(f"palestrix-manifest failed ({code}): {(err or out)[:200]}")
+    return parse_manifest(out)
+
+
+def capture_unsolved(db: Session, session: AuthoringSession) -> None:
+    """"This is what the student first sees": snapshot ``unsolved``, record the
+    file manifest and the audit high-water mark. Clears any solved capture."""
+    provider = _capture_provider()
+    instance = db.get(Instance, session.instance_id)
+    vmid = provider.vmid_for(instance)
+    _snapshot_fresh(provider, vmid, "unsolved", "PalestrIX authoring: what students start from")
+    session.unsolved_manifest = _manifest(provider, vmid)
+    events = provider.read_commands(db, instance)
+    session.audit_mark = str(max((e.get("serial", 0) for e in events), default=0))
+    session.solved_manifest = None
+    session.commands = []
+    session.candidates = []
+    add_log(db, instance.id, f"authoring: captured unsolved ({len(session.unsolved_manifest)} files)", level="ok")
+    touch(session)
+
+
+def capture_solved(db: Session, session: AuthoringSession) -> None:
+    """After the teacher solves the lab: snapshot ``solved``, diff the
+    manifests, and collect every command run since the unsolved capture. The
+    result is the candidate list the teacher builds the rubric from."""
+    from .grading.authoring import command_candidates, diff_manifests, filter_noise, with_ids
+
+    if session.unsolved_manifest is None:
+        raise ValueError("capture the unsolved state first")
+    provider = _capture_provider()
+    instance = db.get(Instance, session.instance_id)
+    vmid = provider.vmid_for(instance)
+    _snapshot_fresh(provider, vmid, "solved", "PalestrIX authoring: the answer key")
+    session.solved_manifest = _manifest(provider, vmid)
+    mark = int(session.audit_mark or 0)
+    events = [e for e in provider.read_commands(db, instance) if int(e.get("serial", 0)) > mark]
+    session.commands = events
+    rows = filter_noise(diff_manifests(session.unsolved_manifest, session.solved_manifest))
+    session.candidates = with_ids(rows + command_candidates(events))
+    add_log(db, instance.id, f"authoring: captured solved ({len(session.candidates)} candidates)", level="ok")
+    touch(session)
+
+
+def reset_to_unsolved(db: Session, session: AuthoringSession) -> None:
+    """Roll the VM back to the unsolved snapshot to redo the solve."""
+    if session.unsolved_manifest is None:
+        raise ValueError("there is no unsolved capture to return to")
+    provider = vm_provider()
+    if provider is None or not callable(getattr(provider, "rollback", None)):
+        raise AuthoringUnavailable("rollback needs a VM provider that supports snapshots (Proxmox)")
+    instance = db.get(Instance, session.instance_id)
+    vmid = provider.vmid_for(instance)
+    provider.rollback(vmid, "unsolved")
+    provider.start(vmid)  # a disk-only snapshot rolls back to a stopped VM
+    instance.state = InstanceState.running
+    session.solved_manifest = None
+    session.commands = []
+    session.candidates = []
+    add_log(db, instance.id, "authoring: rolled back to the unsolved capture", level="warn")
+    touch(session)
+
+
+def candidate_content(db: Session, session: AuthoringSession, candidate_id: str) -> dict:
+    """What a file candidate holds now: text up to 64 KB, else "binary, N bytes,
+    sha256 ...". Reads the live VM, so it reflects the solved state until a reset."""
+    row = next((c for c in session.candidates or [] if c.get("id") == candidate_id), None)
+    if row is None:
+        raise LookupError("no such candidate")
+    base = {"id": candidate_id, "kind": row["kind"]}
+    if row["kind"] == "command":
+        return {**base, "argv": row["argv"]}
+    base.update(path=row["path"], change=row["change"], size=row.get("size"), sha256=row.get("sha256"))
+    if row["change"] == "deleted":
+        return {**base, "text": None, "binary": False, "note": "deleted by the solve"}
+    provider = vm_provider()
+    read = getattr(provider, "file_read", None) if provider else None
+    if not callable(read):
+        raise AuthoringUnavailable("file previews need guest-agent file reads (Proxmox)")
+    instance = db.get(Instance, session.instance_id)
+    data = read(provider.vmid_for(instance), row["path"])
+    content = data.get("content")
+    if content is None or "\x00" in content or (row.get("size") or 0) > PREVIEW_LIMIT or data.get("truncated"):
+        return {**base, "text": None, "binary": content is not None and "\x00" in content}
+    return {**base, "text": content, "binary": False}

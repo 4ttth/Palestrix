@@ -477,6 +477,32 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Authoring roadmap M7: captures, candidates, the command check
+
+- `grading/authoring.py` (pure): `parse_manifest`, `diff_manifests`,
+  `filter_noise`, `command_candidates` (dedupe, drop shells and our own guest
+  tools, first-use order), `command_matches` (D4: basename + in-order subset,
+  or exact), `candidate_id`/`with_ids` (stable ids), and
+  `candidates_to_rubric` (file items reuse today's diff check; command items
+  are `{"command": {"argv", "match"}}`; returns the `target_percent`).
+- Grader: `_item_paths` skips command items; `run_checks` reads commands once
+  via `provider.read_commands` when a rubric has command items; a provider
+  without it fails those items closed (`passed: false, error: "unavailable"`)
+  while file items still grade. A command-only rubric no longer needs
+  `read_files`. The autograde log line shows the scheme's target.
+- Authoring API: `capture/unsolved` (snapshot, manifest, audit mark; retaking
+  clears the solved side), `capture/solved` (snapshot, manifest diff + new
+  commands -> candidates), `reset-to-unsolved` (rollback + start),
+  `candidates`, and `candidates/{id}/content` (text up to 64 KB, else
+  binary/oversize flags). New `ProxmoxProvider.file_read`.
+- `publish_scheme` refuses a rubric with command items on a non-audited
+  template (D7).
+- Verified: backend 213 -> 228 passed (`test_authoring_capture.py`: pure
+  functions, `command_matches` table, mixed file+command partial credit, the
+  fail-closed provider, a full capture through the API, the D7 publish guard).
+- Still open from M6: the sudo vs. command-items decision, which changes what
+  `command_candidates` should keep. Nothing here strips `sudo` today.
+
 ### 2026-12-22 — Authoring roadmap M6: authoring sessions
 
 - `AuthoringSession` table (§3.7 plus `idle_snapshot` and `activity_serial`),

@@ -463,6 +463,12 @@ class ProxmoxProvider:
             raise ProxmoxError(f"agent exec of {argv[0]!r}: output over {AGENT_OUTPUT_CAP // (1024 * 1024)} MB")
         return int(status.get("exitcode", 0)), out, err
 
+    def file_read(self, vmid: int, path: str) -> dict:
+        """A guest file's content through the agent (``agent/file-read``, which
+        returns at most 16 MiB and says when it truncated)."""
+        data = self._get(f"/nodes/{self._node}/qemu/{vmid}/agent/file-read?file={quote(path, safe='')}") or {}
+        return {"content": data.get("content"), "truncated": bool(data.get("truncated"))}
+
     def read_commands(self, db, instance) -> list[dict]:
         """Every command a logged-in human ran in the guest, from auditd
         (roadmap D2): the authoring template and audited student templates

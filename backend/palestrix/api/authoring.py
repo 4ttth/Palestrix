@@ -194,3 +194,92 @@ def delete_session(
     db.delete(s)
     db.commit()
     return None
+
+
+# -- captures and candidates (roadmap M7) --------------------------------------
+
+
+def _active(db: Session, principal: Principal, session_id: str) -> AuthoringSession:
+    s = _session(db, principal, session_id)
+    if s.state != "active":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"session is {s.state}; resume it first")
+    return s
+
+
+def _run(db: Session, s: AuthoringSession, fn) -> schemas.AuthoringSessionOut:
+    from ..authoring import AuthoringUnavailable
+
+    try:
+        fn(db, s)
+    except AuthoringUnavailable as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    except Exception as exc:  # noqa: BLE001 -- the provider's message is the useful part
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"the VM did not cooperate: {exc}") from None
+    db.commit()
+    return _out(db, s)
+
+
+@router.post("/sessions/{session_id}/capture/unsolved", response_model=schemas.AuthoringSessionOut)
+def capture_unsolved_route(
+    session_id: str,
+    principal: Principal = Depends(require_capability("courses:write")),
+    db: Session = Depends(get_db),
+):
+    """Snapshot what students start from. Retaking it clears the solved capture."""
+    from ..authoring import capture_unsolved
+
+    return _run(db, _active(db, principal, session_id), capture_unsolved)
+
+
+@router.post("/sessions/{session_id}/capture/solved", response_model=schemas.AuthoringSessionOut)
+def capture_solved_route(
+    session_id: str,
+    principal: Principal = Depends(require_capability("courses:write")),
+    db: Session = Depends(get_db),
+):
+    """Snapshot the solved lab and compute the rubric candidates."""
+    from ..authoring import capture_solved
+
+    return _run(db, _active(db, principal, session_id), capture_solved)
+
+
+@router.post("/sessions/{session_id}/reset-to-unsolved", response_model=schemas.AuthoringSessionOut)
+def reset_route(
+    session_id: str,
+    principal: Principal = Depends(require_capability("courses:write")),
+    db: Session = Depends(get_db),
+):
+    from ..authoring import reset_to_unsolved
+
+    return _run(db, _active(db, principal, session_id), reset_to_unsolved)
+
+
+@router.get("/sessions/{session_id}/candidates", response_model=list[dict])
+def list_candidates(
+    session_id: str,
+    principal: Principal = Depends(require_capability("courses:write")),
+    db: Session = Depends(get_db),
+):
+    """Everything the solve introduced: file rows (added/changed/deleted, noise
+    removed) then commands in order of first use. Ids are stable."""
+    return _session(db, principal, session_id).candidates or []
+
+
+@router.get("/sessions/{session_id}/candidates/{candidate_id}/content", response_model=dict)
+def candidate_content_route(
+    session_id: str,
+    candidate_id: str,
+    principal: Principal = Depends(require_capability("courses:write")),
+    db: Session = Depends(get_db),
+):
+    from ..authoring import AuthoringUnavailable, candidate_content
+
+    s = _session(db, principal, session_id)
+    try:
+        return candidate_content(db, s, candidate_id)
+    except LookupError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such candidate") from None
+    except AuthoringUnavailable as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
