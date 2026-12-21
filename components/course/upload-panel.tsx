@@ -156,7 +156,7 @@ export function UploadPanel({
   }
 
   return (
-    <div className="rounded-(--radius-card) border border-border bg-surface">
+    <div className="min-w-0 rounded-(--radius-card) border border-border bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div>
           <h3 className="text-sm font-semibold tracking-tight">New assignment material</h3>

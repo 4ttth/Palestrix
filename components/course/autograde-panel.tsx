@@ -349,7 +349,7 @@ export function AutogradePanel() {
   const scheme = schemes.data?.[0] ?? null;
 
   return (
-    <div className="rounded-(--radius-card) border border-border bg-surface">
+    <div className="min-w-0 rounded-(--radius-card) border border-border bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div className="flex items-center gap-2.5">
           <Scales size={18} className="text-accent" />

@@ -230,7 +230,7 @@ export function InfrastructureView() {
             </CardContent>
           </Card>
 
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             {/* ISO library */}
             <Card>
               <CardHeader className="flex-row items-center justify-between">
@@ -519,7 +519,7 @@ function TenantsCard({
               className="h-9 text-xs"
             />
           </div>
-          <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
             <Input
               type="number"
               min={0}
@@ -624,7 +624,7 @@ function TenantsCard({
               {editing?.id === t.id && (
                 <form
                   onSubmit={saveQuotas}
-                  className="mt-2 grid grid-cols-[1fr_1fr_1fr_auto_auto] gap-1.5"
+                  className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-1.5"
                 >
                   <Input
                     type="number"

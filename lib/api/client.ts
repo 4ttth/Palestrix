@@ -10,6 +10,8 @@
  * Authorization header — never in cookies, so CSRF has nothing to ride on.
  */
 
+import { DEMO, demoRequest, isDemoError } from "@/lib/demo/api";
+
 export const API_ORIGIN =
   process.env.NEXT_PUBLIC_PALESTRIX_API ?? "http://localhost:8000";
 
@@ -19,6 +21,11 @@ const TOKEN_KEY = "palestrix.token";
 
 export function readToken(): string | null {
   if (typeof window === "undefined") return null;
+  // Demo build: the first visit starts signed in; signing out still works.
+  if (DEMO && !window.localStorage.getItem("palestrix.demo.started")) {
+    window.localStorage.setItem("palestrix.demo.started", "1");
+    window.localStorage.setItem(TOKEN_KEY, "demo-session");
+  }
   return window.localStorage.getItem(TOKEN_KEY);
 }
 
@@ -95,6 +102,14 @@ async function request<T>(
   path: ApiPath,
   init: RequestInit = {}
 ): Promise<T> {
+  if (DEMO) {
+    try {
+      return await demoRequest<T>(init.method ?? "GET", path, init.body);
+    } catch (err) {
+      if (isDemoError(err)) throw new ApiError(err.status, err.detail);
+      throw err;
+    }
+  }
   const headers = new Headers(init.headers);
   const token = readToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);

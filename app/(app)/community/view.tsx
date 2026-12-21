@@ -150,7 +150,7 @@ export function CommunityView() {
     <>
       <Topbar title="Community" />
       <div className="grid gap-6 p-4 sm:p-6 xl:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div>
@@ -245,7 +245,7 @@ export function CommunityView() {
           )}
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader>
               <CardTitle>Top contributors</CardTitle>

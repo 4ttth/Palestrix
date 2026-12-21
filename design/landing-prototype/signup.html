@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create your account · PalestrIX</title>
+<link rel="preload" href="vendor/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="auth.css">
+</head>
+<body class="auth" data-page="signup">
+<canvas id="field" aria-hidden="true"></canvas>
+
+<aside class="auth-art" aria-hidden="true">
+  <a class="brand" href="index.html">
+    <svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2.5H3.5a1 1 0 0 0-1 1v19a1 1 0 0 0 1 1H6M20 2.5h2.5a1 1 0 0 1 1 1v19a1 1 0 0 1-1 1H20"/><path d="M8 8l10 10M18 8L8 18" stroke="#8f9bff"/><circle cx="13" cy="13" r="2.2" fill="#07080b" stroke="#8f9bff"/></svg>
+    <span>Palestr<b>IX</b></span>
+  </a>
+  <svg class="scene" id="scene" viewBox="0 0 700 900" preserveAspectRatio="xMidYMid slice"></svg>
+  <div class="art-caption">
+    <b id="cap-t">Your identity on the range.</b>
+    <p id="cap-p">Each step adds a piece. By the end you're a node on the network with your own labs.</p>
+  </div>
+</aside>
+
+<main class="auth-main">
+  <div class="auth-top">
+    <a class="brand" href="index.html"><span>Palestr<b>IX</b></span></a>
+    <span>Already enrolled?</span><a class="btn btn-ghost btn-small" href="signin.html">Sign in</a>
+  </div>
+
+  <section class="auth-panel" aria-labelledby="su-h">
+    <div class="stepper" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div>
+    <p class="step-meta" id="step-meta" aria-live="polite">Step 1 of 5</p>
+
+    <form id="signup" novalidate class="steps-viewport">
+      <!-- 1 -->
+      <div class="step active" data-step="1">
+        <h1 id="su-h" tabindex="-1">Let's get you on the range.</h1>
+        <p class="sub">Use the name and email your school enrolled you with, so teachers can match you to their sections.</p>
+        <div class="field" id="f-name">
+          <label for="name">Full name</label>
+          <div class="control"><input id="name" autocomplete="name" placeholder="Aster Villanueva" aria-describedby="name-err">
+            <svg class="ok" viewBox="0 0 18 18" fill="none" stroke="#3fdc98" stroke-width="2" aria-hidden="true"><path d="M4 9.5l3 3 7-7"/></svg></div>
+          <span class="err" id="name-err" role="alert">Enter your full name as enrolled.</span>
+        </div>
+        <div class="field" id="f-email">
+          <label for="email">School email</label>
+          <div class="control"><input id="email" type="email" autocomplete="email" placeholder="you@hau.edu.ph" aria-describedby="email-hint email-err">
+            <svg class="ok" viewBox="0 0 18 18" fill="none" stroke="#3fdc98" stroke-width="2" aria-hidden="true"><path d="M4 9.5l3 3 7-7"/></svg></div>
+          <span class="hint" id="email-hint">We only use it to match your enrollment and recover your account.</span>
+          <span class="err" id="email-err" role="alert">Use your school email so we can match your enrollment.</span>
+        </div>
+        <div class="row-actions"><button type="button" class="btn btn-primary" data-next>Continue</button></div>
+      </div>
+
+      <!-- 2 -->
+      <div class="step" data-step="2">
+        <h1 tabindex="-1">Pick your handle.</h1>
+        <p class="sub">It's public: on leaderboards, first bloods and writeups. Everything else stays between you and your teachers.</p>
+        <div class="field" id="f-handle">
+          <label for="handle">Handle</label>
+          <div class="control"><span class="prefix">@</span><input id="handle" autocomplete="username" spellcheck="false" placeholder="amihan" aria-describedby="handle-hint handle-err">
+            <svg class="ok" viewBox="0 0 18 18" fill="none" stroke="#3fdc98" stroke-width="2" aria-hidden="true"><path d="M4 9.5l3 3 7-7"/></svg></div>
+          <span class="hint" id="handle-hint">3 to 20 characters: lowercase letters, digits, - or _.</span>
+          <span class="err" id="handle-err" role="alert">3 to 20 characters: lowercase letters, digits, - or _.</span>
+        </div>
+        <div class="preview mono" aria-label="Preview of the arena leaderboard with your handle">
+          <div class="ph"><span>Arena leaderboard · preview</span><span>pts</span></div>
+          <div class="pr"><span>1</span><span>ella_dfir</span><span>1,500</span></div>
+          <div class="pr"><span>2</span><span>jun_r00t</span><span>1,300</span></div>
+          <div class="pr you"><span>–</span><span id="pv-handle">@you</span><span>0</span></div>
+        </div>
+        <div class="row-actions"><button type="button" class="back" data-back aria-label="Back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 8H3M7 4L3 8l4 4"/></svg></button><button type="button" class="btn btn-primary" data-next>Continue</button></div>
+      </div>
+
+      <!-- 3 -->
+      <div class="step" data-step="3">
+        <h1 tabindex="-1">Set a fallback password.</h1>
+        <p class="sub">You'll sign in with a passkey day to day. This password is the backup for a new device or a borrowed lab PC.</p>
+        <div class="field" id="f-pw">
+          <label for="pw">Password</label>
+          <div class="control"><input id="pw" type="password" autocomplete="new-password" aria-describedby="pw-hint pw-err">
+            <button type="button" class="suffix" data-reveal="pw">Show</button></div>
+          <div class="strength" id="strength" data-s="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <span class="hint" id="pw-hint">At least 12 characters. A passphrase like "kidlat sa tag-ulan" works well.</span>
+          <span class="err" id="pw-err" role="alert">At least 12 characters. A passphrase works well.</span>
+        </div>
+        <p class="status" id="status3" aria-live="polite"></p>
+        <div class="row-actions"><button type="button" class="back" data-back aria-label="Back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 8H3M7 4L3 8l4 4"/></svg></button><button type="button" class="btn btn-primary" data-next id="create-btn">Create account</button></div>
+      </div>
+
+      <!-- 4 -->
+      <div class="step" data-step="4">
+        <h1 tabindex="-1">Add a passkey.</h1>
+        <p class="sub">Your account exists. One more tap makes sign-in instant on this device.</p>
+        <div class="passkey-art"><svg id="pk" viewBox="0 0 168 168" aria-hidden="true"></svg></div>
+        <ul class="passkey-list">
+          <li><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#3fdc98" stroke-width="1.8"><path d="M2.5 7.5l3 3 6-6.5"/></svg>Uses your fingerprint, face or device PIN. Nothing biometric leaves the device.</li>
+          <li><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#3fdc98" stroke-width="1.8"><path d="M2.5 7.5l3 3 6-6.5"/></svg>Bound to PalestrIX, so a look-alike site can't use it.</li>
+        </ul>
+        <p class="status" id="status4" aria-live="polite"></p>
+        <button type="button" class="btn btn-primary btn-block" id="pk-btn">Create passkey</button>
+        <button type="button" class="skip" id="pk-skip">Skip for now, keep password only</button>
+      </div>
+
+      <!-- 5 -->
+      <div class="step" data-step="5">
+        <h1 tabindex="-1">Where do you want to start?</h1>
+        <p class="sub">Pick a path for your dashboard. You can switch any time, and your teacher's courses show up on their own.</p>
+        <div class="choices" role="radiogroup" aria-label="Starting path" id="choices"></div>
+        <div class="row-actions"><a class="btn btn-primary" href="index.html" id="finish">Enter the range
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a></div>
+      </div>
+    </form>
+  </section>
+</main>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/DrawSVGPlugin.min.js"></script>
+<script src="vendor/SplitText.min.js"></script>
+<script src="auth.js"></script>
+</body>
+</html>

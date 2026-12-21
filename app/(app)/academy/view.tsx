@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { START_PATH_KEY } from "@/components/site/data";
 import { useRouter } from "next/navigation";
 import { CheckCircle, Circle, Lock, RocketLaunch, SealCheck } from "@phosphor-icons/react";
 import { Topbar } from "@/components/shell/topbar";
@@ -73,7 +74,14 @@ export function AcademyView() {
         );
         if (cancelled) return;
         setByPath(paths.data!.map((path, i) => ({ path, modules: modules[i] })));
-        setSelected((s) => s ?? paths.data![0]?.slug ?? null);
+        // The path picked at the end of onboarding opens first, once.
+        let start: string | null = null;
+        try {
+          start = localStorage.getItem(START_PATH_KEY);
+          localStorage.removeItem(START_PATH_KEY);
+        } catch { /* storage blocked */ }
+        const known = paths.data!.some((p) => p.slug === start) ? start : null;
+        setSelected((s) => s ?? known ?? paths.data![0]?.slug ?? null);
       } catch (err) {
         if (!cancelled)
           setModulesError(

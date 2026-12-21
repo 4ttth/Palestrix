@@ -183,7 +183,7 @@ export function AssignmentManager({
               </div>
 
               {!isEditing && !isConfirming && (
-                <div className="flex shrink-0 flex-wrap gap-1.5">
+                <div className="flex min-w-0 flex-wrap gap-1.5 sm:shrink-0">
                   <Button
                     variant="ghost"
                     size="sm"

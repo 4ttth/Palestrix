@@ -23,6 +23,7 @@ import { useApi } from "@/lib/api/hooks";
 import { useSession } from "@/lib/api/session";
 import { useNav } from "./nav-context";
 import type { InstanceOut } from "@/lib/api/types";
+import { DEMO } from "@/lib/demo/api";
 
 /*
  * Product sidebar, live: the Active lab entry tracks the caller's newest
@@ -132,6 +133,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         Holding{" "}
         <span className="font-mono text-foreground">{alive.length}</span>{" "}
         instance{alive.length === 1 ? "" : "s"}
+        {DEMO && (
+          <>
+            <br />
+            Demo build, sample data only
+          </>
+        )}
       </div>
     </>
   );

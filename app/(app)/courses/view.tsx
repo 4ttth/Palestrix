@@ -280,7 +280,7 @@ export function CoursesView() {
             </Card>
 
             {isTeacher && (
-              <div className="space-y-6">
+              <div className="min-w-0 space-y-6">
                 <UploadPanel
                   course={selected}
                   onPublished={() => {
