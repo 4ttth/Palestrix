@@ -945,5 +945,29 @@ class WebhookDeliveryOut(ORMModel):
     created_at: datetime
 
 
+# -- lab authoring (roadmap M6) -------------------------------------------------------
+
+
+class AuthoringSessionIn(BaseModel):
+    title: str = Field(min_length=1, max_length=256)
+    access_mode: str = Field(default="no-gui", pattern="^(gui|no-gui)$")
+
+
+class AuthoringSessionOut(BaseModel):
+    id: str
+    owner_id: str
+    title: str
+    base_template: str
+    state: str  # provisioning|active|idle_stopped|saving|saved|failed
+    instance: InstanceOut | None
+    idle_snapshot: str | None
+    has_unsolved: bool
+    has_solved: bool
+    lab_template_id: str | None
+    scheme_id: str | None
+    last_active_at: datetime
+    created_at: datetime
+
+
 # AssignmentPageOut names InstanceOut, which is declared further down.
 AssignmentPageOut.model_rebuild()

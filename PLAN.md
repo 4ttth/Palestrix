@@ -477,6 +477,41 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Authoring roadmap M6: authoring sessions
+
+- `AuthoringSession` table (§3.7 plus `idle_snapshot` and `activity_serial`),
+  `Instance.purpose` (`lab|authoring`, default `lab`). Settings:
+  `PALESTRIX_AUTHORING_BASE_TEMPLATE` (`debian12-author`),
+  `PALESTRIX_AUTHORING_CPU`/`_RAM_GB` (2/2), `PALESTRIX_AUTHORING_IDLE_HOURS` (12).
+- `palestrix/authoring.py`: a hidden `authoring-base:<image>` LabTemplate per
+  image (kept out of `/labs/templates`, refused by `POST /instances`), state
+  refresh out of provisioning, `resume` (start, prune the idle snapshot), and
+  `idle_authoring` (D6: snapshot then stop; a growing audit log counts as
+  activity, the first look is only a baseline). Wired into `ReaperThread`.
+- `api/authoring.py` (`/authoring`, `courses:write`): start (quota charged
+  like any instance, no TTL), list, get, heartbeat, resume, delete (destroys
+  the VM; refused while `saving`). Owner or superadmin only.
+- Guards: `reap_expired` skips authoring VMs even with a TTL set; instance
+  stop/extend/destroy on one answer 409 pointing at `/authoring`. Launch's
+  quota check is now `check_tenant_quota`, shared.
+- `labs/authoring/`: `palestrix-manifest`, `palestrix-seal`,
+  `palestrix.rules`, and `noise-paths.txt`, which `grading/noise.py` mirrors;
+  a test fails if the two drift. lab-vm-templates.md gains the
+  `debian12-author` (VMID 8003) recipe and the `8100–8999` authored range.
+- Verified: backend 205 → 213 passed (`test_authoring.py`, fake
+  snapshot-capable VM provider).
+- **Open, for the owner:**
+  1. The `debian12-author` recipe has **not been run**; it was written without
+     cluster access. Build it on a test VMID and follow its verify steps; that
+     run also produces the real `ausearch` fixture M5 is waiting for.
+  2. **Sudo vs. command items.** The teacher authors with sudo (they need root
+     to set a lab up), and `sudo` commands are recorded; but D7 removes sudo
+     from students on audited templates. A command item captured as
+     `sudo ufw deny …` could therefore never pass for a student. Decide before
+     M7: drop `sudo` from captured argv and expect the student to have a
+     narrow sudoers rule, or exclude privileged commands from candidates, or
+     relax D7 for specific binaries.
+
 ### 2026-12-22 — Authoring roadmap M5: Proxmox calls for authoring
 
 - `orchestration/proxmox.py`: `start` (factored out of `provision`),

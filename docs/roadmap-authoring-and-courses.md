@@ -489,7 +489,7 @@ in `test_orchestration.py`:
 - **Done when:** every call has a mocked test; `parse_ausearch` tested on the
   fixture including a pipeline and an argument with spaces.
 
-### [ ] M6 — Authoring template and session lifecycle
+### [x] M6 — Authoring template and session lifecycle
 
 - `docs/lab-vm-templates.md`: `debian12-author` recipe (from `debian12-min`
   + `auditd`, the audit rule file `/etc/audit/rules.d/palestrix.rules`,

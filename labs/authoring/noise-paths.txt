@@ -1,0 +1,27 @@
+# Paths that change on every boot or login and never belong in a lab rubric.
+# One pattern per line; a pattern matches the path itself and everything under
+# it, and "*" matches one path segment. Read by palestrix-manifest inside the
+# guest and by backend/palestrix/grading/noise.py on the server (a test keeps
+# the two identical). Roadmap D1.
+/proc
+/sys
+/dev
+/run
+/tmp
+/var/tmp
+/var/cache
+/var/log
+/var/lib/apt
+/var/lib/dpkg
+/var/lib/systemd
+/var/lib/cloud
+/var/backups
+/root/.cache
+/home/*/.cache
+/home/*/.bash_history
+/root/.bash_history
+/etc/ld.so.cache
+/boot
+/etc/machine-id
+/var/lib/dbus/machine-id
+/etc/ssh/ssh_host_*

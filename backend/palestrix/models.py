@@ -381,6 +381,10 @@ class Instance(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     destroyed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # lab|authoring. An authoring VM is a teacher's work in progress: no TTL,
+    # never reaped, stopped only by the idle pass (roadmap D6), and managed
+    # through /authoring rather than the student lab controls.
+    purpose: Mapped[str] = mapped_column(String(16), default="lab")
 
 
 class InstanceLog(Base):
@@ -391,6 +395,36 @@ class InstanceLog(Base):
     t: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     level: Mapped[str] = mapped_column(String(8), default="info")  # info|ok|warn
     msg: Mapped[str] = mapped_column(Text)
+
+
+class AuthoringSession(Base):
+    """A teacher building a VM lab by doing it (roadmap §3.6/§3.7). The live
+    VM is an ordinary Instance with ``purpose="authoring"`` so the connect
+    flow, log stream and tenant network all work unchanged."""
+
+    __tablename__ = "authoring_sessions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    title: Mapped[str] = mapped_column(String(256))
+    base_template: Mapped[str] = mapped_column(String(128))  # e.g. debian12-author
+    instance_id: Mapped[str | None] = mapped_column(ForeignKey("instances.id"), nullable=True)
+    # provisioning|active|idle_stopped|saving|saved|failed
+    state: Mapped[str] = mapped_column(String(16), default="provisioning")
+    unsolved_manifest: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    solved_manifest: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    audit_mark: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    commands: Mapped[list] = mapped_column(JSON, default=list)
+    candidates: Mapped[list] = mapped_column(JSON, default=list)
+    lab_template_id: Mapped[str | None] = mapped_column(ForeignKey("lab_templates.id"), nullable=True)
+    scheme_id: Mapped[str | None] = mapped_column(ForeignKey("grading_schemes.id"), nullable=True)
+    # The snapshot the idle pass took before stopping; pruned after a resume.
+    idle_snapshot: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Highest audit serial seen by the idle pass: a growing log is activity.
+    activity_serial: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 # --------------------------------------------------------------------------

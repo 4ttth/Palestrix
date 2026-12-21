@@ -60,6 +60,8 @@ clone in the same config call that attaches the tenant VLAN. Two consequences:
 | `900` | malware-sandbox Windows template (`SBX_TEMPLATE_VMID`) |
 | `9000–9099` | malware-sandbox clones (`SBX_CLONE_VMID_MIN/MAX`) |
 | `8000–8099` | **golden lab templates** (this document) |
+| `8003` | `debian12-author`, the lab-authoring golden image (below) |
+| `8100–8999` | **authored lab templates** built by "Save" in an authoring session (roadmap M8) |
 | everything else | lab clones, allocated by `/cluster/nextid` |
 
 Keep lab templates out of the sandbox's ranges; the coordinator recycles
@@ -182,6 +184,76 @@ qm template 8001
 
 `debian12-min` is now the name teachers type into the lab publish form, and
 the name `labs_catalog.py` ships.
+
+## Build `debian12-author` (VMID 8003): the lab-authoring image
+
+Teachers build a VM lab by doing it in an **authoring session**
+(docs/roadmap-authoring-and-courses.md §3.6): PalestrIX clones this image, the
+teacher sets the lab up, captures it "unsolved", solves it, captures
+"solved", and the diff becomes the rubric. It is `debian12-min` plus three
+things, all from `labs/authoring/` in this repository:
+
+- **`auditd` with the PalestrIX execve rule** (`palestrix.rules`): records
+  every program a logged-in human runs, so commands can be rubric items.
+- **`palestrix-manifest`** and the noise list it reads: prints a hash of every
+  file at each capture.
+- **`palestrix-seal`**: run on the clone that becomes the student template. It
+  wipes the audit log and shell histories, and removes the student user's
+  sudo.
+
+> **Owner review needed.** This recipe was written without access to the
+> cluster and has not been run. Build it on a test VMID first and check each
+> verification step below before relying on it.
+
+Start from a fresh copy of the `debian12-min` disk (repeat the `qm create`,
+`qm importdisk` and `virt-customize` steps above with VMID `8003` and
+`--name debian12-author --memory 2048 --cores 2`), then add the authoring
+pieces. From a checkout of this repository on the Proxmox host:
+
+```sh
+virt-customize -a /dev/pve/vm-8003-disk-0 \
+  --install auditd \
+  --mkdir /usr/local/share/palestrix \
+  --upload labs/authoring/noise-paths.txt:/usr/local/share/palestrix/noise-paths.txt \
+  --upload labs/authoring/palestrix-manifest:/usr/local/sbin/palestrix-manifest \
+  --upload labs/authoring/palestrix-seal:/usr/local/sbin/palestrix-seal \
+  --upload labs/authoring/palestrix.rules:/etc/audit/rules.d/palestrix.rules \
+  --run-command 'chmod 755 /usr/local/sbin/palestrix-manifest /usr/local/sbin/palestrix-seal' \
+  --run-command 'chmod 640 /etc/audit/rules.d/palestrix.rules' \
+  --link /lib/systemd/system/auditd.service:/etc/systemd/system/multi-user.target.wants/auditd.service
+qm set 8003 --ciuser student --cipassword 'PalestrixLab2026' --ipconfig0 ip=dhcp
+```
+
+The authoring VM keeps cloud-init's default sudo for `student`, because the
+teacher needs root to set a lab up. Commands run through `sudo` keep the
+teacher's login uid, so they are still recorded. `palestrix-seal` removes that
+sudo on the clone students get (decision D7).
+
+Verify before converting, by booting a throwaway clone:
+
+```sh
+qm clone 8003 8098 --name author-check --full 1 && qm start 8098
+qm agent 8098 ping                                   # the agent answers
+qm guest exec 8098 -- auditctl -l                    # shows the two palestrix rules
+qm guest exec 8098 -- /usr/local/sbin/palestrix-manifest | head
+# log in as student over SSH, run `cat /etc/hostname`, then:
+qm guest exec 8098 -- ausearch -k palestrix -i       # shows that execve
+```
+
+Save that `ausearch -i` output as `backend/tests/fixtures/ausearch-sample.txt`
+(it replaces the synthetic sample the parser tests use today), including one
+command with a quoted argument containing a space. Then
+`qm stop 8098 && qm destroy 8098`, and convert the image:
+
+```sh
+qm template 8003
+```
+
+Authoring sessions clone `debian12-author` (setting
+`PALESTRIX_AUTHORING_BASE_TEMPLATE` picks another image). Sessions run with no
+TTL: after `PALESTRIX_AUTHORING_IDLE_HOURS` (12) with neither a heartbeat from
+the authoring page nor a new audit event, the idle pass snapshots and stops the
+VM. Templates built by Save are `audited` and land in `8100–8999`.
 
 ## Build `kali-web` (VMID 8002), only if a lab needs it
 

@@ -1,0 +1,6 @@
+## PalestrIX: record every program a logged-in human runs (roadmap decision D2).
+## auid>=1000 limits it to real logins, not daemons; auid!=-1 drops unset ones.
+## Installed at /etc/audit/rules.d/palestrix.rules; read back with
+##   ausearch -k palestrix -i
+-a always,exit -F arch=b64 -S execve -F auid>=1000 -F auid!=-1 -k palestrix
+-a always,exit -F arch=b32 -S execve -F auid>=1000 -F auid!=-1 -k palestrix

@@ -76,6 +76,13 @@ class Settings(BaseSettings):
     # owns it in a Redis deployment.
     reaper_enabled: bool = True
     reaper_interval_seconds: int = 60
+    # Lab authoring (roadmap D5/D6): the golden image a session clones, its
+    # size, and how long a session may sit without a heartbeat or new audit
+    # events before the idle pass snapshots and stops it.
+    authoring_base_template: str = "debian12-author"
+    authoring_cpu: int = 2
+    authoring_ram_gb: int = 2
+    authoring_idle_hours: float = 12.0
 
     # Log stream (SSE): poll cadence and the cap on how long one client may
     # hold a stream open while an instance is still provisioning.

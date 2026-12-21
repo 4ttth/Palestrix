@@ -1,0 +1,27 @@
+#!/bin/bash
+# palestrix-seal: make an authoring VM's disk safe to hand to students.
+#
+# Run over the guest agent on the clone of the *unsolved* snapshot, right
+# before it becomes a student template (roadmap M8). The teacher's own
+# commands must never reach a student clone's audit log, or every command
+# rubric item would pass on first boot; and an audited lab must not give the
+# student root, or the log is forgeable (decision D7).
+set -euo pipefail
+
+# 1. The audit trail and shell histories of whoever built the lab.
+find /var/log/audit -type f -exec truncate -s 0 {} + 2>/dev/null || true
+rm -f /root/.bash_history /home/*/.bash_history
+
+# 2. No sudo for the student user on clones: drop cloud-init's sudoers entry
+#    and tell cloud-init not to recreate it when the clone first boots.
+rm -f /etc/sudoers.d/90-cloud-init-users
+install -d -m 755 /etc/cloud/cloud.cfg.d
+printf 'system_info:\n  default_user:\n    sudo: false\n' > /etc/cloud/cloud.cfg.d/99-palestrix-nosudo.cfg
+
+# 3. A fresh identity per clone.
+cloud-init clean --logs --seed || true
+truncate -s 0 /etc/machine-id
+rm -f /var/lib/dbus/machine-id
+
+sync
+echo "sealed"

@@ -395,6 +395,13 @@ class ProxmoxProvider:
 
     # -- authoring calls (roadmap M5) ----------------------------------------------
 
+    def vmid_for(self, instance) -> int:
+        """The Proxmox VMID behind an instance (clones are named by instance id)."""
+        vm = self._vm_by_name(instance.id)
+        if vm is None:
+            raise ProxmoxError(f"no VM named {instance.id} on {self._node}")
+        return int(vm["vmid"])
+
     def start(self, vmid: int) -> None:
         upid = self._post(f"/nodes/{self._node}/qemu/{vmid}/status/start")
         self._wait_task(upid)
