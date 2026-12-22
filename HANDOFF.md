@@ -9,6 +9,8 @@ follow-ups listed below.
 
 - **M1–M10:** merged to `master` as 725710f.
 - **Follow-ups:** on branch `follow-ups-roadmap`, not merged.
+- **Track A harness:** on branch `track-a-harness`, stacked on the follow-ups, not merged. See
+  [docs/track-a-harness.md](docs/track-a-harness.md). It has never run on the reference deployment.
 - **Backend tests:** run `python -m pytest -q` from `backend/`. The plugin tests need
   `pip install -e plugins/palestrix-provider-demo` first.
 - **Frontend:** `tsc --noEmit` is clean, and `npm run build:works` (static demo export) is green.
@@ -61,7 +63,9 @@ follow-ups listed below.
    `sudo` prefix when matching, or grant a narrow sudoers rule on authored templates.
 4. **After the CI workflow is on `master`:** protect the branch and require the check named
    **"CI passed"**.
-5. **Cloudflare upload cap:** if the API sits behind Cloudflare, set
+5. **Track A workload sizes:** the numbers in `backend/track-a.example.toml` are placeholders. Set
+   them to what the paper's Appendix C states, and decide how to describe the idle margins.
+6. **Cloudflare upload cap:** if the API sits behind Cloudflare, set
    `PALESTRIX_COURSE_FILE_MAX_MB=95`, because the 100 MB proxy body limit would cut larger uploads
    off. This is noted in the install docs.
 

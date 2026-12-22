@@ -113,7 +113,7 @@ evaluation workstream is ordered first.
 Status: `OPEN` = not started · `WIP` = in progress · `DONE` = closed ·
 `DECIDE` = blocked on an author decision, do not act unilaterally.
 
-### G-01 · Track A performance harness missing · **OPEN** · owner: repo
+### G-01 · Track A performance harness · **BUILT**, not yet run on the reference host · owner: repo
 
 The paper's Appendix C specifies a protocol the repo has no code for.
 Required by Objective 8 and the entire Performance Efficiency characteristic.
@@ -194,7 +194,7 @@ high-risk excision that lands squarely on the Canvas passback path, and
 Objective 7 would need a replacement grade source. Do not start it without an
 explicit instruction.
 
-### G-05 · Runtime defaults contradict the Track A configuration · **OPEN** · owner: repo
+### G-05 · Runtime defaults contradict the Track A configuration · **CLOSED** (`backend/evaluation.env.example`) · owner: repo
 
 The paper commits to a specific evaluation configuration: "The queue will be
 set to its Redis backend so that provisioning is carried out by a separate
@@ -216,7 +216,7 @@ A measurement taken under the defaults measures something the paper does not
 describe. Ship a single committed **evaluation profile** so every run is
 reproducible and provably the configuration the paper claims.
 
-### G-06 · Test-suite closure criterion not reproducible · **OPEN** · owner: repo
+### G-06 · Test-suite closure criterion not reproducible · **CLOSED** (CI installs the plugin; tests name the missing step) · owner: repo
 
 Per §2. The paper's Table 3 note — "An increment is closed only when the whole
 accumulated test suite passes" — cannot currently be demonstrated from a clean
@@ -324,21 +324,21 @@ collected until it lands.
 
 ### W1 — Evaluation apparatus *(blocks the milestone)*
 
-- [ ] **W1.1** Track A harness implementing Appendix C in full (**G-01**)
-  - [ ] Scenario runner: 4 scenarios × 5 replicates, randomised order
-  - [ ] Idle baseline capture + between-replicate re-verification
-  - [ ] Host/container sampling via `sysstat` and `docker stats`
-  - [ ] Provisioning latency from API-accept → SSE ready, server-side only
-  - [ ] Reclamation latency from expiry → reaper expired event
-  - [ ] Results log keyed by scenario/replicate/tenant/adapter/instance
-  - [ ] Separate Docker and Proxmox VE runs
-  - [ ] Export shaped for Jamovi (descriptives, and median alongside mean for
+- [x] **W1.1** Track A harness implementing Appendix C in full (**G-01**)
+  - [x] Scenario runner: 4 scenarios × 5 replicates, randomised order
+  - [x] Idle baseline capture + between-replicate re-verification
+  - [x] Host/container sampling via `sysstat` and `docker stats`
+  - [x] Provisioning latency from API-accept → SSE ready, server-side only
+  - [x] Reclamation latency from expiry → reaper expired event
+  - [x] Results log keyed by scenario/replicate/tenant/adapter/instance
+  - [x] Separate Docker and Proxmox VE runs
+  - [x] Export shaped for Jamovi (descriptives, and median alongside mean for
         both latencies, as the paper's Data Analysis section requires)
-  - [ ] Stamp every record with the provider adapter **and** the host
+  - [x] Stamp every record with the provider adapter **and** the host
         specification, and **refuse reference-grade output under the
         VirtualBox adapter** — demo runs are quarantined, never reported as
         Track A (**G-11**)
-- [ ] **W1.2** Committed evaluation deployment profile (**G-05**)
+- [x] **W1.2** Committed evaluation deployment profile (**G-05**)
 - [ ] **W1.3** ISO/IEC 25010 instrument, 8 sub-scales + demographics (**G-02**)
   - [ ] Item bank adapted from Dela Rosa & Abad (2025)
   - [ ] I-CVI / S-CVI scoring sheet (Yusoff, 2019)
@@ -348,7 +348,7 @@ collected until it lands.
 ### W2 — Contract conformance
 
 - [ ] **W2.1** Renumber phases → increments 1–8 everywhere (**G-03**)
-- [ ] **W2.2** Make the test suite green from a clean clone (**G-06**)
+- [x] **W2.2** Make the test suite green from a clean clone (**G-06**)
 - [ ] **W2.3** Resolve the autograding conflict — *awaiting decision* (**G-04**)
 
 ### W3 — Paper remediation *(author-owned, tracked here)*
@@ -476,6 +476,23 @@ below carries a dated entry.
 
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
+
+### 2026-12-22 — Track A harness (W1.1, W1.2) and the reproducible suite (W2.2)
+
+- `palestrix/evaluation/`: the Appendix C protocol, with a recorded random
+  order, idle checks against the baseline, `sar` and `docker stats` sampling,
+  resume, and CSV output for Jamovi. Runbook: docs/track-a-harness.md.
+- Results land in `reference/` only when adapter, configuration, protocol and
+  every replicate qualify; otherwise `quarantine/`, with the reasons (G-11).
+- Building it exposed three platform bugs, now fixed: simultaneous launches
+  all passed the quota check (8 of 8 against a quota of 3 on PostgreSQL),
+  instance ids could collide with old rows, and `destroyed_at` was stamped
+  before the destroy ran.
+- Verified: a whole run against the demo provider (quarantined, as it must
+  be), and the sampling scripts on Debian 12 with sysstat 12.6.1.
+- **Not verified:** a run on the reference deployment with a real adapter.
+- **Authors:** put Appendix C's workload sizes in `track-a.toml`; the ones in
+  the example file are placeholders. The idle margins need a sentence too.
 
 ### 2026-12-22 — Roadmap M10: docs and ledger
 

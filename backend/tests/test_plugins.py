@@ -2,10 +2,20 @@
 encryption, the echo provider end to end, crash isolation, and the
 contract version gate."""
 
+from importlib.metadata import entry_points
+
+import pytest
+
 
 def _plugin(client, superadmin, plugin_id):
     rows = client.get("/api/v1/plugins", headers=superadmin).json()
     return next(p for p in rows if p["id"] == plugin_id)
+
+
+@pytest.fixture(autouse=True)
+def _reference_plugin_installed():
+    if not any(ep.name == "provider-demo" for ep in entry_points(group="palestrix.plugins")):
+        pytest.fail("install the reference plugin first: pip install -e plugins/palestrix-provider-demo", pytrace=False)
 
 
 def test_discovery_and_gating(client, superadmin, student):
