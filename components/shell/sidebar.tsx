@@ -21,6 +21,7 @@ import {
   type Icon,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { onInstancesChanged } from "@/lib/api/client";
 import { useApi } from "@/lib/api/hooks";
 import { useSession } from "@/lib/api/session";
 import { useNav } from "./nav-context";
@@ -90,6 +91,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   useEffect(() => {
     void refetchInstances();
   }, [pathname, refetchInstances]);
+  useEffect(() => onInstancesChanged(() => void refetchInstances()), [refetchInstances]);
 
   const alive = (instances ?? []).filter((i) => ALIVE.has(i.state));
   const current = alive[0]; // newest first from the API

@@ -139,12 +139,27 @@ async function request<T>(
   return (await resp.json()) as T;
 }
 
+const instanceListeners = new Set<() => void>();
+
+/** Calls back after this tab launches, stops, extends or destroys a lab, from
+ * any screen. For what outlives a page, such as the sidebar's count. */
+export function onInstancesChanged(listener: () => void): () => void {
+  instanceListeners.add(listener);
+  return () => void instanceListeners.delete(listener);
+}
+
+async function change<T>(path: ApiPath, init: RequestInit): Promise<T> {
+  const result = await request<T>(path, init);
+  if (path.startsWith("/api/v1/instances")) instanceListeners.forEach((tell) => tell());
+  return result;
+}
+
 export const api = {
   get<T>(path: ApiPath): Promise<T> {
     return request<T>(path);
   },
   post<T>(path: ApiPath, body?: unknown): Promise<T> {
-    return request<T>(path, {
+    return change<T>(path, {
       method: "POST",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -170,6 +185,6 @@ export const api = {
     return request<T>(path, { method: "POST", body: form });
   },
   del<T>(path: ApiPath): Promise<T> {
-    return request<T>(path, { method: "DELETE" });
+    return change<T>(path, { method: "DELETE" });
   },
 };
