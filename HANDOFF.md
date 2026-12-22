@@ -57,10 +57,9 @@ testing on the Proxmox host changed.
 
 ## Open owner actions (yours to do or decide)
 
-1. **Fix the live lab template `debian12-min` (VMID 8001).** All its clones share one machine ID, so
-   labs running at the same time get **the same IP address** (seen: two clones, both 10.24.0.145).
-   The fix is in [docs/lab-vm-templates.md](docs/lab-vm-templates.md); it needs a moment with no
-   labs running, because running labs share the template's disk.
+1. **Done 2026-12-22: the live lab template `debian12-min` (VMID 8001).** Its clones shared a machine
+   ID and got the same IP address; two running at once now get different ones. The version from
+   before the fix is VMID 8004, `debian12-min-backup-20261222`; delete it once labs have run well.
 2. **Deploy `master`** to the live app, then try one authoring session through the website. The API
    token already has every permission it needs.
 3. **Decide sudo vs. command items (conflicts with D7).** Teachers author with sudo, but students on
@@ -135,4 +134,4 @@ testing on the Proxmox host changed.
 
 ## Where to start next
 
-Owner actions 1 and 2, in that order.
+Owner action 2.

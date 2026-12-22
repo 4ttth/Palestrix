@@ -486,7 +486,7 @@ now blocked.
   truncated, and commands after a resume were dropped.
 - D2 as built: `ausearch --raw`, not `-i`, which does not quote.
 - Also found: clones of the live `debian12-min` share a machine ID and get the
-  same IP address. Owner action; the recipe now covers it.
+  same IP address. Fixed the same day, and the recipe now covers it.
 
 ### 2026-12-22 — VirtualBox demo adapter (W5.1, W5.2, W5.4, W5.5)
 
