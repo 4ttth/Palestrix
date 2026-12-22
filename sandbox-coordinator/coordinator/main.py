@@ -81,13 +81,13 @@ def detonate(
 
     data = sample.file.read()
     if not data:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "empty sample")
+        raise HTTPException(422, "empty sample")
     if len(data) > settings.max_sample_bytes:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "sample too large")
+        raise HTTPException(413, "sample too large")
 
     digest = hashlib.sha256(data).hexdigest()
     if sha256 and not hmac.compare_digest(sha256.lower(), digest):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "sha256 mismatch")
+        raise HTTPException(422, "sha256 mismatch")
 
     name = filename or sample.filename or "sample.bin"
     run_id = secrets.token_hex(8)

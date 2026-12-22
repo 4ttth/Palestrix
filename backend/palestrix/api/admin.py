@@ -181,16 +181,16 @@ def upload_iso(
     upload -> object storage -> cluster — and never held in memory whole."""
     name = file.filename or ""
     if not name.endswith(".iso"):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "expected an .iso file")
+        raise HTTPException(422, "expected an .iso file")
     if "/" in name or "\\" in name or ".." in name:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "plain filename only")
+        raise HTTPException(422, "plain filename only")
     storage = get_storage()
     # MinIO needs the exact size up front; the spooled temp file knows it.
     file.file.seek(0, 2)
     size = file.file.tell()
     file.file.seek(0)
     if size == 0:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "empty file")
+        raise HTTPException(422, "empty file")
     key = storage.put("isos", name, file.file, size)
     result: dict = {"stored": key, "size": size, "forwarded_to": None}
     provider = provider_for_kind("vm")

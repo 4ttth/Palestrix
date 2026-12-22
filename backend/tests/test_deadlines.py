@@ -38,9 +38,9 @@ def test_deadlines_order_window_and_states(client, teacher, student, student2):
     tag = uuid.uuid4().hex[:5]
     soon = _assign(client, teacher, course, f"{tag} soon", 2)
     later = _assign(client, teacher, course, f"{tag} later", 9)
-    undated = _assign(client, teacher, course, f"{tag} undated")
+    _assign(client, teacher, course, f"{tag} undated")
     overdue = _assign(client, teacher, course, f"{tag} overdue", -3)
-    far = _assign(client, teacher, course, f"{tag} far", 60)
+    _assign(client, teacher, course, f"{tag} far", 60)
     archived = _assign(client, teacher, course, f"{tag} archived", 1)
     client.patch(f"/api/v1/courses/{course['id']}/assignments/{archived['id']}", json={"status": "archived"}, headers=teacher)
     _assign(client, teacher, other, f"{tag} elsewhere", 1)

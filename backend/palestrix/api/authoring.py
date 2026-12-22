@@ -6,7 +6,6 @@ resumes it after the idle pass stopped it, and deletes it when done. Capture,
 diff and save arrive in M7 and M8.
 """
 
-import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -19,13 +18,21 @@ from ..config import get_settings
 from ..db import SessionLocal, get_db
 from ..events import dispatch_pending
 from ..models import AuthoringSession, Instance, InstanceState, Role, Tenant
-from ..providers import add_log
+from ..providers import MissingPrivilege, add_log
 from ..orchestration.queue import enqueue
 from ..rbac import Principal
 from .deps import require_capability
-from .instances import _instance_out, check_tenant_quota
+from .instances import _instance_out, check_tenant_quota, new_instance_id
 
 router = APIRouter(prefix="/authoring", tags=["authoring"])
+
+
+def _provider_failure(exc: Exception, what: str) -> HTTPException:
+    """503 when the platform's own credential lacks a privilege (the message
+    names it; an administrator has to grant it), 502 for anything else."""
+    if isinstance(exc, MissingPrivilege):
+        return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"{exc}; ask an administrator to grant it")
+    return HTTPException(status.HTTP_502_BAD_GATEWAY, f"{what}: {exc}")
 
 
 def _out(db: Session, s: AuthoringSession) -> schemas.AuthoringSessionOut:
@@ -80,7 +87,7 @@ def start_session(
     check_tenant_quota(db, tenant, template)
 
     instance = Instance(
-        id=f"author-{secrets.randbelow(9000) + 1000}",
+        id=new_instance_id(db, "author"),
         template_id=template.id,
         owner_id=principal.user_id,
         tenant_id=tenant.id,
@@ -162,7 +169,7 @@ def resume_session(
     except AuthoringUnavailable as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     except Exception as exc:  # noqa: BLE001 -- the provider's own message helps
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"could not start the VM: {exc}") from None
+        raise _provider_failure(exc, "could not start the VM") from None
     db.commit()
     return _out(db, s)
 
@@ -185,7 +192,7 @@ def delete_session(
             try:
                 provider.destroy(db, instance)
             except Exception as exc:  # noqa: BLE001
-                raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"could not destroy the VM: {exc}") from None
+                raise _provider_failure(exc, "could not destroy the VM") from None
         instance.state = InstanceState.expired
         instance.destroyed_at = datetime.now(timezone.utc)
         add_log(db, instance.id, "authoring: session deleted, VM destroyed", level="warn")
@@ -216,7 +223,7 @@ def _run(db: Session, s: AuthoringSession, fn) -> schemas.AuthoringSessionOut:
     except ValueError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     except Exception as exc:  # noqa: BLE001 -- the provider's message is the useful part
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"the VM did not cooperate: {exc}") from None
+        raise _provider_failure(exc, "the VM did not cooperate") from None
     db.commit()
     return _out(db, s)
 
@@ -283,6 +290,8 @@ def candidate_content_route(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such candidate") from None
     except AuthoringUnavailable as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    except Exception as exc:  # noqa: BLE001
+        raise _provider_failure(exc, "could not read the file") from None
 
 
 
@@ -314,13 +323,13 @@ def save_session(
     for sel in body.selected:
         row = by_id.get(sel.candidate_id)
         if row is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"unknown candidate {sel.candidate_id}")
+            raise HTTPException(422, f"unknown candidate {sel.candidate_id}")
         weights[sel.candidate_id] = sel.weight_percent
         if row["kind"] == "command" and (sel.argv or sel.match):
             override = {}
             if sel.argv:
                 if sel.argv[0].rsplit("/", 1)[-1] != row["argv"][0].rsplit("/", 1)[-1]:
-                    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a command item keeps its program")
+                    raise HTTPException(422, "a command item keeps its program")
                 override["argv"] = sel.argv
             if sel.match:
                 override["match"] = sel.match
@@ -328,11 +337,11 @@ def save_session(
     total = sum(weights.values())
     if not 0 < total <= 100:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             detail={"error": "weights_out_of_range", "total": total, "max": 100},
         )
     if body.ttl_minutes_default > body.ttl_minutes_max:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "default TTL exceeds the maximum")
+        raise HTTPException(422, "default TTL exceeds the maximum")
     s.save_request = {
         "title": body.title.strip(),
         "name": body.name,

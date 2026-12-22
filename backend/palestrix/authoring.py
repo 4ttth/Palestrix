@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .models import AuthoringSession, Instance, InstanceState, LabTemplate
-from .providers import add_log, provider_for_kind
+from .providers import MissingPrivilege, add_log, provider_for_kind
 
 logger = logging.getLogger("palestrix.authoring")
 
@@ -302,6 +302,8 @@ def _seal(provider, vmid: int, attempts: int = 30, wait: float = 4.0) -> None:
     for _ in range(attempts):
         try:
             code, out, err = provider.agent_exec(vmid, [SEAL], timeout=300)
+        except MissingPrivilege:
+            raise  # waiting will not grant it
         except Exception as exc:  # noqa: BLE001 -- agent not up yet
             last = exc
             time.sleep(wait)
@@ -310,6 +312,16 @@ def _seal(provider, vmid: int, attempts: int = 30, wait: float = 4.0) -> None:
             raise RuntimeError(f"palestrix-seal failed ({code}): {(err or out)[:200]}")
         return
     raise RuntimeError(f"the clone's guest agent never answered: {last}")
+
+
+def _discard_clone(provider, vmid: int, name: str) -> None:
+    discard = getattr(provider, "discard_clone", None)
+    if not callable(discard):
+        return
+    try:
+        discard(vmid, name)
+    except Exception as exc:  # noqa: BLE001 -- the save's own error matters more
+        logger.warning("authoring save: could not remove clone %s (vmid %s): %s", name, vmid, exc)
 
 
 def run_save(db: Session, session: AuthoringSession) -> None:
@@ -336,10 +348,16 @@ def run_save(db: Session, session: AuthoringSession) -> None:
     newid = provider.free_vmid(settings.authoring_template_vmid_min, settings.authoring_template_vmid_max)
     add_log(db, instance.id, f"authoring save: cloning unsolved into vmid {newid} ({vm_name})")
     provider.clone_from_snapshot(src, "unsolved", newid, vm_name)
-    provider.start(newid)
-    _seal(provider, newid)
-    provider.shutdown(newid)
-    provider.convert_to_template(newid)
+    try:
+        provider.start(newid)
+        _seal(provider, newid)
+        provider.shutdown(newid)
+        provider.convert_to_template(newid)
+    except Exception:
+        # A leftover would carry the template's name, and a retried save would
+        # then have two VMs by that name to choose from.
+        _discard_clone(provider, newid, vm_name)
+        raise
     add_log(db, instance.id, f"authoring save: {vm_name} sealed and converted to a template", level="ok")
 
     template = LabTemplate(

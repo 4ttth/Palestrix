@@ -39,7 +39,7 @@ def checked_upload(file: UploadFile, max_bytes: int, label: str = "file") -> tup
     """
     limit_mb = max_bytes // (1024 * 1024)
     too_big = HTTPException(
-        status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"{label} exceeds the {limit_mb} MB limit"
+        413, f"{label} exceeds the {limit_mb} MB limit"
     )
     if file.size is not None and file.size > max_bytes:
         raise too_big
@@ -56,7 +56,7 @@ def checked_upload(file: UploadFile, max_bytes: int, label: str = "file") -> tup
         raise
     if total == 0:
         spool.close()
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{label} is empty")
+        raise HTTPException(422, f"{label} is empty")
     spool.seek(0)
     return spool, total
 

@@ -45,7 +45,7 @@ def create_user(
         tenant = db.get(Tenant, body.tenant_id)
         if tenant is None or tenant.archived:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "no such active tenant"
+                422, "no such active tenant"
             )
     user = User(
         name=body.name,

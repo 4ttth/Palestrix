@@ -131,7 +131,7 @@ def vote(
     value: int = 1,
 ):
     if value not in (1, -1):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "value is 1 or -1")
+        raise HTTPException(422, "value is 1 or -1")
     writeup = db.get(Writeup, writeup_id)
     if writeup is None or not writeup.published:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such writeup")

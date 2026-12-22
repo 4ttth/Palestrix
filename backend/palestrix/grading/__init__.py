@@ -50,7 +50,6 @@ from ..models import (
     LabTemplate,
     RubricItem,
     Submission,
-    User,
 )
 from ..providers import add_log, provider_for_kind
 from ..storage import get_storage

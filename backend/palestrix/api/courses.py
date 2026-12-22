@@ -215,7 +215,7 @@ def enroll_student(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such user")
     if student.role is not Role.student:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "only students can be enrolled"
+            422, "only students can be enrolled"
         )
     exists = db.scalar(
         select(Enrollment).where(
@@ -346,10 +346,10 @@ def update_assignment(
     if changes.get("lab_template_id"):
         if db.get(LabTemplate, changes["lab_template_id"]) is None:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "no such lab template"
+                422, "no such lab template"
             )
     if "title" in changes and not (changes["title"] or "").strip():
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "title is required")
+        raise HTTPException(422, "title is required")
     for field, value in changes.items():
         setattr(assignment, field, value.strip() if field == "title" else value)
     db.commit()

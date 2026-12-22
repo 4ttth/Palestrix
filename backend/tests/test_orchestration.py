@@ -4,7 +4,6 @@ failure/retry policy, and both real adapters driven against fakes — the
 Docker adapter with a recorded CLI runner, the Proxmox adapter with an
 httpx.MockTransport standing in for a PVE cluster."""
 
-import io
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -513,3 +512,56 @@ def test_inline_backend_does_not_dispose(monkeypatch):
     queue_mod.run_job("noop", {})
 
     assert calls == []
+
+
+def test_instance_ids_never_reuse_an_old_row(client, teacher, student, monkeypatch):
+    """Expired instances keep their row, so an id must be checked, and must
+    grow a digit when the short ones keep hitting old rows."""
+    from palestrix.api import instances
+
+    template = _publish_container_template(client, teacher)
+    monkeypatch.setattr(instances.secrets, "randbelow", lambda n: 5)
+    ids = []
+    for _ in range(3):
+        resp = client.post("/api/v1/instances", json={"template_id": template["id"]}, headers=student)
+        assert resp.status_code == 201, resp.text
+        ids.append(resp.json()["id"])
+        _cleanup(client, student)
+    assert ids == ["lab-1005", "lab-10005", "lab-100005"]
+
+
+def test_reaper_stamps_the_end_of_the_destroy_and_commits_each(client, teacher, student, monkeypatch):
+    from palestrix.db import SessionLocal
+    from palestrix.models import Instance, InstanceState
+    from palestrix.orchestration.reaper import reap_expired
+    from palestrix.providers import DemoProvider
+
+    template = _publish_container_template(client, teacher)
+    made = [
+        client.post("/api/v1/instances", json={"template_id": template["id"]}, headers=student).json()["id"]
+        for _ in range(2)
+    ]
+    db = SessionLocal()
+    try:
+        for iid in made:
+            db.get(Instance, iid).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+        finished, already_released = [], []
+
+        def slow_destroy(self, _db, instance):
+            other = SessionLocal()
+            try:
+                already_released.append(
+                    sum(other.get(Instance, i).state is InstanceState.expired for i in made)
+                )
+            finally:
+                other.close()
+            finished.append(datetime.now(timezone.utc))
+
+        monkeypatch.setattr(DemoProvider, "destroy", slow_destroy)
+        assert set(reap_expired(db)) == set(made)
+        assert already_released == [0, 1]  # the first was free before the second was touched
+        stamps = sorted(db.get(Instance, i).destroyed_at for i in made)
+        assert all(stamp >= end for stamp, end in zip(stamps, finished))
+    finally:
+        db.close()

@@ -18,7 +18,7 @@ from palestrix.grading.authoring import (
     with_ids,
 )
 from palestrix.models import GradingScheme, Instance, InstanceState, LabTemplate, RubricItem
-from palestrix.providers import DemoProvider, register_provider
+from palestrix.providers import DemoProvider, MissingPrivilege, register_provider
 
 from test_authoring import FakeVmProvider
 
@@ -267,3 +267,22 @@ def test_command_rubric_needs_an_audited_template(client, teacher):
     db.commit()
     db.close()
     assert client.post(f"/api/v1/grading/schemes/{sid}/publish", headers=teacher).status_code == 200
+
+
+def test_missing_privilege_is_a_503_that_names_it(client, teacher, capvm, monkeypatch):
+    s = client.post("/api/v1/authoring/sessions", json={"title": "No privilege"}, headers=teacher).json()
+    base = f"/api/v1/authoring/sessions/{s['id']}"
+
+    def refuse(*args, **kwargs):
+        raise MissingPrivilege("the Proxmox API token lacks VM.Snapshot")
+
+    monkeypatch.setattr(capvm, "snapshot", refuse)
+    resp = client.post(f"{base}/capture/unsolved", headers=teacher)
+    assert resp.status_code == 503 and "VM.Snapshot" in resp.json()["detail"]
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("VM is locked")
+
+    monkeypatch.setattr(capvm, "snapshot", broken)
+    assert client.post(f"{base}/capture/unsolved", headers=teacher).status_code == 502
+    client.delete(base, headers=teacher)

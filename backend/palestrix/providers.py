@@ -24,6 +24,12 @@ if TYPE_CHECKING:
     from .models import Instance, LabTemplate
 
 
+class MissingPrivilege(RuntimeError):
+    """The backend refused a call because the platform's own credential lacks a
+    permission. An administrator has to fix it, so the API answers 503 with the
+    message instead of treating it as a fault in the caller's VM."""
+
+
 @runtime_checkable
 class InstanceProvider(Protocol):
     """The Phase 4 contract. provision() and destroy() are required; stop()

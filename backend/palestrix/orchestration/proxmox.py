@@ -26,7 +26,7 @@ import httpx
 
 from ..config import get_settings
 from ..models import InstanceState
-from ..providers import add_log
+from ..providers import MissingPrivilege, add_log
 from ..tls import client_verify
 
 logger = logging.getLogger("palestrix.proxmox")
@@ -81,6 +81,14 @@ def _audit_fields(text: str) -> dict[str, str]:
 
 class ProxmoxError(RuntimeError):
     pass
+
+
+class ProxmoxPermissionError(ProxmoxError, MissingPrivilege):
+    """A 403: the API token lacks a privilege. Proxmox names it in the reason
+    phrase, e.g. "403 Permission check failed (/vms/8101, VM.Snapshot)"."""
+
+
+_PRIVILEGE = re.compile(r"\b(?:VM|Datastore|Sys|SDN|Pool|Mapping)\.[A-Za-z]+(?:\.[A-Za-z]+)*")
 
 
 def _clean_credential(name: str, value: str) -> str:
@@ -160,22 +168,30 @@ class ProxmoxProvider:
         detail = resp.text[:200].strip() or resp.reason_phrase
         return f"{resp.status_code} {detail}"
 
+    def _refused(self, method: str, path: str, resp: httpx.Response) -> ProxmoxError:
+        message = f"{method} {path} -> {self._failure(resp)}"
+        if resp.status_code != 403:
+            return ProxmoxError(message)
+        named = list(dict.fromkeys(_PRIVILEGE.findall(f"{resp.reason_phrase} {resp.text[:500]}")))
+        lacks = " or ".join(named) if named else "a privilege this call needs"
+        return ProxmoxPermissionError(f"the Proxmox API token lacks {lacks} ({message})")
+
     def _get(self, path: str):
         resp = self._client.get(path)
         if resp.status_code >= 400:
-            raise ProxmoxError(f"GET {path} -> {self._failure(resp)}")
+            raise self._refused("GET", path, resp)
         return resp.json().get("data")
 
     def _post(self, path: str, **data):
         resp = self._client.post(path, data=data or None)
         if resp.status_code >= 400:
-            raise ProxmoxError(f"POST {path} -> {self._failure(resp)}")
+            raise self._refused("POST", path, resp)
         return resp.json().get("data")
 
     def _delete(self, path: str):
         resp = self._client.delete(path)
         if resp.status_code >= 400:
-            raise ProxmoxError(f"DELETE {path} -> {self._failure(resp)}")
+            raise self._refused("DELETE", path, resp)
         return resp.json().get("data")
 
     def _wait_task(self, upid: str) -> None:
@@ -188,7 +204,7 @@ class ProxmoxProvider:
                 if status.get("exitstatus") != "OK":
                     raise ProxmoxError(f"task {upid} failed: {status.get('exitstatus')}")
                 return
-            if time.monotonic() > deadline:
+            if time.monotonic() >= deadline:
                 raise ProxmoxError(f"task {upid} timed out")
             time.sleep(self._poll)
 
@@ -251,7 +267,7 @@ class ProxmoxProvider:
                 return routable[0][0]
             # Only loopback/link-local so far — the VM has no real lease yet
             # (or the tenant VLAN has no DHCP). Wait; do not publish APIPA.
-            if time.monotonic() > deadline:
+            if time.monotonic() >= deadline:
                 raise ProxmoxError(
                     f"guest agent on vmid {vmid} reported no usable IPv4 "
                     "(only loopback/link-local — is DHCP running on the tenant "
@@ -432,6 +448,13 @@ class ProxmoxProvider:
             )
         )
 
+    def discard_clone(self, vmid: int, name: str) -> None:
+        """Remove a half-built clone. The name must still match, so a reused
+        VMID can never cost someone else their VM."""
+        vm = self._vm_by_name(name)
+        if vm is not None and int(vm["vmid"]) == vmid:
+            self._remove_vmid(vmid)
+
     def convert_to_template(self, vmid: int) -> None:
         result = self._post(f"/nodes/{self._node}/qemu/{vmid}/template")
         if isinstance(result, str) and result.startswith("UPID:"):
@@ -453,7 +476,7 @@ class ProxmoxProvider:
             status = self._get(path) or {}
             if status.get("exited"):
                 break
-            if time.monotonic() > deadline:
+            if time.monotonic() >= deadline:
                 raise ProxmoxError(f"agent exec of {argv[0]!r} timed out after {timeout:.0f}s")
             time.sleep(self._poll)
         if status.get("out-truncated") or status.get("err-truncated"):

@@ -5,13 +5,13 @@ authored lab shares its assignment with a quiz) and assignment questions
 (target 100), so both say no the same way.
 """
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 
 
 def validate_weights(total: int, target: int = 100) -> None:
     if total != target:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             detail={
                 "error": "weights_must_total_100" if target == 100 else "weights_must_total_target",
                 "total": total,

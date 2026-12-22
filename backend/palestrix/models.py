@@ -24,6 +24,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from .db import Base
 
@@ -40,6 +41,21 @@ def as_utc(dt: datetime) -> datetime:
     """Normalize datetimes read back from the database. PostgreSQL returns
     aware values for timestamptz; SQLite (dev/test) returns naive UTC."""
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+class UTCDateTime(TypeDecorator):
+    """A timestamp that is aware UTC on every backend. SQLite drops the zone,
+    so without this the API sent zoneless times there and browsers read them
+    as local time: every countdown was off by the viewer's UTC offset."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else as_utc(value).astimezone(timezone.utc)
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else as_utc(value)
 
 
 class Role(str, enum.Enum):
@@ -95,7 +111,7 @@ class Tenant(Base):
     vlan_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cloud_ref: Mapped[str] = mapped_column(String(256), default="")
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class User(Base):
@@ -108,7 +124,7 @@ class User(Base):
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.student)
     tenant_id: Mapped[str | None] = mapped_column(ForeignKey("tenants.id"), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(256), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     credentials: Mapped[list[WebAuthnCredential]] = relationship(back_populates="user")
 
@@ -122,7 +138,7 @@ class WebAuthnCredential(Base):
     public_key: Mapped[str] = mapped_column(Text)  # b64url
     sign_count: Mapped[int] = mapped_column(Integer, default=0)
     transports: Mapped[list] = mapped_column(JSON, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="credentials")
 
@@ -137,7 +153,7 @@ class ApiKey(Base):
     key_hash: Mapped[str] = mapped_column(String(64))  # sha256 hex
     scopes: Mapped[list] = mapped_column(JSON, default=list)
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class OAuthClient(Base):
@@ -149,7 +165,7 @@ class OAuthClient(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(128))
     scopes: Mapped[list] = mapped_column(JSON, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------
@@ -166,7 +182,7 @@ class Course(Base):
     section: Mapped[str] = mapped_column(String(64), default="")
     tenant_id: Mapped[str | None] = mapped_column(ForeignKey("tenants.id"), nullable=True)
     teacher_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Enrollment(Base):
@@ -176,7 +192,7 @@ class Enrollment(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Assignment(Base):
@@ -186,12 +202,12 @@ class Assignment(Base):
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
     title: Mapped[str] = mapped_column(String(256))
     kind: Mapped[str] = mapped_column(String(16), default="file")  # file|quiz|lab|writeup
-    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     lab_template_id: Mapped[str | None] = mapped_column(
         ForeignKey("lab_templates.id"), nullable=True
     )
     storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     # Lifecycle. "open" accepts submissions; "closed" keeps the assignment
     # visible and graded but refuses new ones; "archived" also hides it from
     # the student's course view. Deleting is a separate, destructive act —
@@ -220,7 +236,7 @@ class AssignmentAttachment(Base):
     size: Mapped[int] = mapped_column(Integer, default=0)
     content_type: Mapped[str] = mapped_column(String(128), default="application/octet-stream")
     position: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class AssignmentQuestion(Base):
@@ -255,12 +271,12 @@ class Submission(Base):
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     grade: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0-100
     graded_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    submitted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     # draft|submitted. Defaults to "submitted" so every row written before
     # answers existed reads as turned in. ``submitted_at`` is "first saved";
     # ``turned_in_at`` is when the student turned the work in.
     status: Mapped[str] = mapped_column(String(16), default="submitted")
-    turned_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    turned_in_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class SubmissionAnswer(Base):
@@ -282,7 +298,7 @@ class SubmissionAnswer(Base):
     awarded_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime(), default=utcnow, onupdate=utcnow
     )
 
 
@@ -333,7 +349,7 @@ class ModuleCompletion(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     module_id: Mapped[str] = mapped_column(ForeignKey("modules.id"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
-    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------
@@ -358,7 +374,7 @@ class LabTemplate(Base):
     archive_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
     vm_template: Mapped[str | None] = mapped_column(String(128), nullable=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     # The template ships auditd and gives the student no root, so its command
     # log can be trusted for command rubric items (roadmap D7).
     audited: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -378,9 +394,9 @@ class Instance(Base):
     host: Mapped[str] = mapped_column(String(64), default="")
     port: Mapped[int] = mapped_column(Integer, default=0)
     proto: Mapped[str] = mapped_column(String(16), default="ssh")
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    destroyed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    destroyed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     # lab|authoring. An authoring VM is a teacher's work in progress: no TTL,
     # never reaped, stopped only by the idle pass (roadmap D6), and managed
     # through /authoring rather than the student lab controls.
@@ -392,7 +408,7 @@ class InstanceLog(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     instance_id: Mapped[str] = mapped_column(ForeignKey("instances.id"), index=True)
-    t: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    t: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     level: Mapped[str] = mapped_column(String(8), default="info")  # info|ok|warn
     msg: Mapped[str] = mapped_column(Text)
 
@@ -425,8 +441,8 @@ class AuthoringSession(Base):
     activity_serial: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The pending Save request (roadmap M8), read by the queued save job.
     save_request: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_active_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------
@@ -460,9 +476,9 @@ class GradingScheme(Base):
     marker_dir: Mapped[str] = mapped_column(String(128), default="")
     analysis: Mapped[dict] = mapped_column(JSON, default=dict)  # diff summary
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     published_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UTCDateTime(), nullable=True
     )
     # What the published items total (roadmap D3). 100 for every uploaded
     # scheme; an authored lab that shares its assignment with a quiz totals
@@ -509,7 +525,7 @@ class GradeCheck(Base):
     total_percent: Mapped[int] = mapped_column(Integer, default=0)
     items: Mapped[list] = mapped_column(JSON, default=list)
     trigger: Mapped[str] = mapped_column(String(16), default="student")  # student|stop|destroy|reaper
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------
@@ -525,7 +541,7 @@ class LedgerEntry(Base):
     delta: Mapped[int] = mapped_column(Integer)  # positive earn, negative spend
     reason: Mapped[str] = mapped_column(String(64))  # module.completed, flag.captured, ...
     ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Streak(Base):
@@ -543,7 +559,7 @@ class Streak(Base):
     last_active_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     weeks_paid: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime(), default=utcnow, onupdate=utcnow
     )
 
 
@@ -561,7 +577,7 @@ class Writeup(Base):
     body_md: Mapped[str] = mapped_column(Text, default="")
     tags: Mapped[list] = mapped_column(JSON, default=list)
     published: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Comment(Base):
@@ -571,7 +587,7 @@ class Comment(Base):
     writeup_id: Mapped[str] = mapped_column(ForeignKey("writeups.id"), index=True)
     author_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Vote(Base):
@@ -594,8 +610,8 @@ class CtfEvent(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     title: Mapped[str] = mapped_column(String(256))
-    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    ends_at: Mapped[datetime] = mapped_column(UTCDateTime())
     tenant_id: Mapped[str | None] = mapped_column(ForeignKey("tenants.id"), nullable=True)
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
 
@@ -621,7 +637,7 @@ class FlagSubmission(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     correct: Mapped[bool] = mapped_column(Boolean, default=False)
     first_blood: Mapped[bool] = mapped_column(Boolean, default=False)
-    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    submitted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------
@@ -669,7 +685,7 @@ class SandboxSample(Base):
     media_type: Mapped[str] = mapped_column(String(128), default="application/octet-stream")
     magic: Mapped[str] = mapped_column(String(64), default="")  # sniffed file type
     storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class SandboxRun(Base):
@@ -703,9 +719,9 @@ class SandboxRun(Base):
     report_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
     shared: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UTCDateTime(), nullable=True
     )
 
 
@@ -721,7 +737,7 @@ class SandboxEvent(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     run_id: Mapped[str] = mapped_column(ForeignKey("sandbox_runs.id"), index=True)
     seq: Mapped[int] = mapped_column(Integer, default=0)  # monotonic within a run
-    t: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    t: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     category: Mapped[str] = mapped_column(String(16), default="system")
     level: Mapped[str] = mapped_column(String(8), default="info")  # info|ok|warn|alert
     msg: Mapped[str] = mapped_column(Text)
@@ -744,7 +760,7 @@ class PluginRecord(Base):
     oauth_client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime(), default=utcnow, onupdate=utcnow
     )
 
 
@@ -762,7 +778,7 @@ class WebhookSubscription(Base):
     secret: Mapped[str] = mapped_column(String(64))  # HMAC key, shown once
     events: Mapped[list] = mapped_column(JSON, default=list)  # ["flag.captured", ...]
     active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class WebhookDelivery(Base):
@@ -777,7 +793,7 @@ class WebhookDelivery(Base):
     signature: Mapped[str] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|delivered|failed
     attempts: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # --------------------------------------------------------------------------
@@ -802,7 +818,7 @@ class ExternalIdentity(Base):
     issuer: Mapped[str] = mapped_column(String(256))
     subject: Mapped[str] = mapped_column(String(256))  # LTI sub claim
     email: Mapped[str] = mapped_column(String(256), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class ExternalCourseLink(Base):
@@ -823,9 +839,9 @@ class ExternalCourseLink(Base):
     nrps_url: Mapped[str] = mapped_column(String(1024), default="")
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
     last_synced_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UTCDateTime(), nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class LtiResourceLink(Base):
@@ -852,7 +868,7 @@ class LtiResourceLink(Base):
     )
     lineitem_url: Mapped[str] = mapped_column(String(1024), default="")
     title: Mapped[str] = mapped_column(String(256), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class GradePassback(Base):
@@ -876,10 +892,10 @@ class GradePassback(Base):
     score_maximum: Mapped[int] = mapped_column(Integer, default=100)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|delivered|failed
     attempts: Mapped[int] = mapped_column(Integer, default=0)
-    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    next_attempt_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     receipt: Mapped[str] = mapped_column(String(256), default="")  # platform's ack
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     delivered_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UTCDateTime(), nullable=True
     )

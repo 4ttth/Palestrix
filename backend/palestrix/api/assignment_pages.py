@@ -237,7 +237,7 @@ def add_attachments(
     Every file is size-checked before any is stored, so a 413 stores nothing."""
     course, assignment = _teacher(db, principal, course_id, assignment_id)
     if not files:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "no files")
+        raise HTTPException(422, "no files")
     checked = [(f, *checked_upload(f, _cap_bytes(), "attachment")) for f in files]
     storage = get_storage()
     position = next_attachment_position(db, assignment)
@@ -320,7 +320,7 @@ def download_attachment(
 
 def _validate_question(db: Session, q: schemas.QuestionIn) -> None:
     def bad(msg: str):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, msg)
+        raise HTTPException(422, msg)
 
     if q.kind == "lab":
         if not q.lab_template_id or db.get(LabTemplate, q.lab_template_id) is None:
@@ -365,7 +365,7 @@ def replace_questions(
     keep = {q.id for q in body.questions if q.id and q.id in existing}
     unknown = [q.id for q in body.questions if q.id and q.id not in existing and q.id != VIRTUAL_QUESTION_ID]
     if unknown:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"unknown question id {unknown[0]}")
+        raise HTTPException(422, f"unknown question id {unknown[0]}")
     removed = [qid for qid in existing if qid not in keep]
     if removed:
         answered = db.scalar(
@@ -485,12 +485,12 @@ def save_answer(
         valid = {c["id"] for c in question.choices or []}
         picked = list(dict.fromkeys(body.choice_ids or []))
         if not set(picked) <= valid:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "unknown choice")
+            raise HTTPException(422, "unknown choice")
         ans.choice_ids = picked
     elif question.kind == "file":
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "upload file answers to …/answers/{question_id}/file")
+        raise HTTPException(422, "upload file answers to …/answers/{question_id}/file")
     else:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "lab questions are answered by doing the lab")
+        raise HTTPException(422, "lab questions are answered by doing the lab")
     db.commit()
     return _submission_out(db, assignment, sub)
 
@@ -507,7 +507,7 @@ def save_file_answer(
     """Upload a file answer (same size cap as attachments); replaces any earlier one."""
     assignment, sub, question = _student_draft(db, principal, course_id, assignment_id, question_id)
     if question.kind != "file":
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "this question does not take a file")
+        raise HTTPException(422, "this question does not take a file")
     data, size = checked_upload(file, _cap_bytes(), "answer")
     filename = posixpath.basename(file.filename or "answer") or "answer"
     key = f"{course_id}/{assignment.id}/submissions/{principal.user_id}/{question.id}/{filename}"
@@ -624,10 +624,10 @@ def grade_answer(
     if question is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such question")
     if not question.graded:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "this question is ungraded")
+        raise HTTPException(422, "this question is ungraded")
     if body.awarded_percent > question.weight_percent:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             f"this question is worth {question.weight_percent}%",
         )
     ans = _answer_row(db, sub, question)

@@ -26,7 +26,7 @@ import importlib.resources
 import importlib.util
 import logging
 import secrets as pysecrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken

@@ -78,19 +78,19 @@ def publish_template(
     active_kinds = known_kinds()
     if kind not in active_kinds:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             f"unknown lab kind '{kind}'; active kinds: {sorted(active_kinds)}",
         )
     if db.scalar(select(LabTemplate).where(LabTemplate.slug == slug)):
         raise HTTPException(status.HTTP_409_CONFLICT, "slug already published")
     if kind == "container" and archive is None:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             "container labs require a Dockerfile/compose archive",
         )
     if kind == "vm" and not vm_template:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "vm labs require a vm_template"
+            422, "vm labs require a vm_template"
         )
     archive_key = None
     if archive is not None:
