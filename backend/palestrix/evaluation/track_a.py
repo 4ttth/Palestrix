@@ -137,6 +137,19 @@ def _seconds(start: datetime | None, end: datetime | None) -> float | None:
     return round((as_utc(end) - as_utc(start)).total_seconds(), 3) if start and end else None
 
 
+def worker_count() -> int | None:
+    """Queue workers online. Each provisions one instance at a time, so this
+    caps how concurrent the concurrent scenarios really are."""
+    settings = get_settings()
+    if settings.queue_backend != "redis":
+        return None
+    import redis
+    from rq import Queue, Worker
+
+    connection = redis.from_url(settings.redis_url)
+    return Worker.count(queue=Queue("palestrix", connection=connection))
+
+
 class Harness:
     def __init__(
         self,
@@ -382,7 +395,8 @@ class Harness:
             folder = Path(cfg.output) / "in-progress" / run_id
             manifest = {"run_id": run_id, "adapter": cfg.adapter, "seed": seed, "config": asdict(cfg),
                         "protocol_problems": self.problems(), "host": host_spec(self.host),
-                        "harness_clock": time.time(), "reaper_interval_seconds": get_settings().reaper_interval_seconds}
+                        "harness_clock": time.time(), "reaper_interval_seconds": get_settings().reaper_interval_seconds,
+                        "queue_workers": worker_count()}
             for problem in manifest["protocol_problems"]:
                 self.say(f"not reference-grade: {problem}")
             self.ensure_accounts()
@@ -451,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
         window = harness._window(cfg.sample_interval_seconds * 2 / 60)
         print(f"sampling works: cpu {window['cpu_mean']:.1f}%, memory {window['mem_mean_gb']:.1f} GiB")
         print(f"active instances now: {harness.active_instances()} (the baseline needs 0)")
+        print(f"queue workers online: {worker_count()} (each provisions one instance at a time)")
         print(f"estimated duration: at least {estimated_hours(cfg):.1f} hours")
         problems = harness.problems()
         print("\n".join(["results would go to quarantine:", *(f"- {p}" for p in problems)]) if problems

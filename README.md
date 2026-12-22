@@ -23,7 +23,7 @@ this codebase and that paper disagree, the paper wins.
 
 All eight development increments are functionally built, plus the
 assignment-page and lab-authoring block ([roadmap](docs/roadmap-authoring-and-courses.md)),
-and the backend suite passes **252 tests**. What remains is the evaluation apparatus the study
+and the backend suite passes **253 tests**. What remains is the evaluation apparatus the study
 requires — Track A runs on the reference host and the ISO/IEC 25010 questionnaire —
 neither of which is done yet. See [PLAN.md §6](PLAN.md).
 
