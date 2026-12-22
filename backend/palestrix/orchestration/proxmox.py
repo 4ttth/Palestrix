@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import random
 import re
 import time
 import zlib
@@ -201,6 +202,13 @@ class ProxmoxProvider:
 
     def _post(self, path: str, **data):
         resp = self._client.post(path, data=data or None)
+        for _ in range(3):
+            # A busy node now and then cannot fork the task's process. Nothing
+            # was started, so asking again is safe.
+            if resp.status_code != 500 or "start worker failed" not in resp.text:
+                break
+            time.sleep(self._poll)
+            resp = self._client.post(path, data=data or None)
         if resp.status_code >= 400:
             raise self._refused("POST", path, resp)
         return resp.json().get("data")
@@ -307,14 +315,9 @@ class ProxmoxProvider:
             add_log(db, instance.id, "proxmox: replacing leftover VM from a prior attempt", level="warn")
             self._remove_vmid(int(leftover["vmid"]))
 
-        vmid, upid = self._start_clone(int(source["vmid"]), instance.id)
-        add_log(
-            db,
-            instance.id,
-            f"proxmox: cloning template {template.vm_template} "
-            f"(vmid {source['vmid']} -> {vmid})",
-        )
-        self._wait_task(upid)
+        add_log(db, instance.id, f"proxmox: cloning template {template.vm_template} (vmid {source['vmid']})")
+        vmid = self._clone(int(source["vmid"]), instance.id)
+        add_log(db, instance.id, f"proxmox: cloned as vmid {vmid}")
 
         # The tenant fixes the network: its VLAN tag rides the trunk bridge,
         # so instances of different tenants can never share a segment
@@ -426,17 +429,21 @@ class ProxmoxProvider:
         self._remove_vmid(int(vm["vmid"]))
         add_log(db, instance.id, "vm: stopped and destroyed", level="warn")
 
-    def _start_clone(self, source: int, name: str) -> tuple[int, str]:
-        """Ask for the next free VMID and clone into it. Two workers can be
-        given the same number, and Proxmox refuses the second, so ask again."""
+    def _clone(self, source: int, name: str) -> int:
+        """Clone into the next free VMID and wait for it. Two workers can be
+        given the same number. Proxmox refuses the second either at once ("already
+        exists") or, when both ask in the same moment, inside the task ("can't
+        lock file"). Either way another number is the answer, not a failed lab."""
         for attempt in range(10):
             vmid = int(self._get("/cluster/nextid"))
             try:
-                return vmid, self._post(f"/nodes/{self._node}/qemu/{source}/clone", newid=vmid, name=name)
+                self._wait_task(self._post(f"/nodes/{self._node}/qemu/{source}/clone", newid=vmid, name=name))
+                return vmid
             except ProxmoxError as exc:
-                if "exist" not in str(exc).lower() or attempt == 9:
+                taken = any(sign in str(exc).lower() for sign in ("exist", "can't lock file"))
+                if not taken or attempt == 9:
                     raise
-                time.sleep(self._poll)
+                time.sleep(self._poll * random.uniform(0.5, 1.5))  # so two workers fall out of step
         raise ProxmoxError("no free VMID")  # unreachable; keeps the type checker honest
 
     def lab_memory_gb(self) -> float:
