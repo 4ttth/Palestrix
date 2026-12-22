@@ -103,10 +103,31 @@ schtasks /create /tn "PalestrIXRunner" /rl highest /sc onlogon /f ^
   /tr "cmd /c if exist D:\run.bat (D:\run.bat)"
 ```
 
+**The account's password must never expire**, even when it is blank. Windows
+expires passwords after 42 days, and an expired one stops the automatic
+sign-in: the VM then sits at its lock screen and no sample ever runs. Inside
+the template:
+
+```bat
+net accounts /maxpwage:unlimited
+wmic useraccount where name='analyst' set PasswordExpires=false
+```
+
+Give the monitor its log file, 4 MB of real bytes, so that writing it changes
+no file-system metadata and survives the hard stop:
+
+```bat
+powershell -Command "[IO.File]::WriteAllText('C:\PalestrIX\trace.bin', ' ' * 4MB)"
+```
+
 Then shut down and `qm template 900`.
 
 Defender must be off in the template or it will quarantine samples before they
 execute, and the run will look falsely inert.
+
+Check a new template with a harmless script. The report must say **"the sample
+ran and was watched for ...s inside the VM"**. If it says the sample did NOT
+run, look at the console screenshot in the same report.
 
 ## Install
 
@@ -131,23 +152,29 @@ Setting those swaps the demo detonator for the coordinator automatically.
 
 ## What this does and does not give you
 
-**Implemented:** real execution in a disposable VM; full packet capture; DNS
-questions, TCP/UDP connection attempts, cleartext HTTP requests and TLS SNI;
-IOC extraction from both the file and the wire; static pre-check (type,
-entropy/packing, strings, EICAR); MITRE mapping (T1027, T1071.001/.004, T1571,
-T1573, T1046); wall-clock kill; console screenshot; pcap archived as an
-artifact.
+**Implemented:** real execution in a disposable VM; every process the sample
+starts, with its full command line; files it creates, renames and deletes;
+startup entries, services and scheduled tasks it adds; full packet capture; DNS
+questions, connection attempts, cleartext HTTP and TLS names; IOC extraction
+from the file and the wire; static pre-check; MITRE ATT&CK mapping; wall-clock
+kill; console screenshot; pcap kept as an artifact.
 
-**Not implemented — needs in-guest instrumentation:** the live process tree,
-file-system and registry diffs, memory dumps and config extraction, the
-interactive debugger, TLS interception. Those need an agent inside the
-template (Sysmon + a log shipper is the usual first step) and would surface
-through the same `process` / `file` event categories the UI already renders.
+**How it sees inside the VM.** `guest_monitor.ps1` travels on the payload ISO
+and starts the sample, so everything the sample spawns descends from it. It
+logs to `C:\PalestrIX\trace.bin`, and after the hard stop the coordinator reads
+that file from the clone's disk through libguestfs. The VM stays air-gapped
+throughout. Malware with administrator rights could stop the monitor or edit
+the log, so an empty or short log is reported and never read as "clean".
 
-**No fake internet yet.** With no responder on the bridge, samples that need a
-live C2 will stall and look inert. `docs/sandbox-security.md` calls for
-INetSim/FakeNet on the same bridge; until that exists, treat a quiet verdict as
-"unknown", which is exactly what `verdict.py` returns.
+**How attempts become visible with no network.** The monitor gives the VM an
+address, a gateway and a DNS server that do not exist, with fixed hardware
+addresses for both. Windows then really sends the DNS questions and connection
+attempts, the host records them, and nothing ever answers.
+
+**Not implemented:** memory dumps and configuration extraction, an interactive
+debugger, TLS interception, and a simulated internet (INetSim). A sample that
+waits for a real reply will do less here than in the wild. Linux programs get
+the static check only.
 
 ## Baseline suppression
 

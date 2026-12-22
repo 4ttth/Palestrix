@@ -31,14 +31,14 @@ def assess(
     mitre: list[str] = list(extra_mitre)
     reasons: list[str] = list(extra_reasons)
 
-    if static.get("eicar") and not extra_mitre:
+    if static.get("eicar"):
         return {
             "verdict": "malicious",
             "score": 100,
             "family": "EICAR-Test-File",
             "mitre": [],
-            "summary": "EICAR anti-malware test file. Not real malware; "
-            "confirms the detonation path end to end.",
+            "summary": "EICAR anti-malware test file. Not real malware: "
+            "scanners agree to flag it so that detection can be tested.",
         }
 
     if static.get("packed"):
@@ -97,11 +97,10 @@ def assess(
     else:
         verdict = "unknown"
 
-    summary = (
-        "; ".join(reasons)
-        if reasons
-        else "No network or static indicators observed during detonation."
-    )
+    if not ran:
+        # What the file itself shows still stands, but silence means nothing.
+        reasons.insert(0, "the sample did not run in the VM, so only the file itself was examined")
+    summary = "; ".join(reasons) if reasons else "The sample ran and did nothing the sandbox flags."
     return {
         "verdict": verdict,
         "score": score,

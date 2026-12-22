@@ -19,6 +19,8 @@ import binascii
 import re
 from dataclasses import dataclass, field
 
+from .domains import looks_like_domain
+
 MAX_LAYERS = 8
 MIN_B64_RUN = 24
 
@@ -141,7 +143,7 @@ def _iocs(text: str) -> dict:
     })[:100]
     domains = sorted({
         d.lower() for d in DOMAIN_RE.findall(text)
-        if not d.replace(".", "").isdigit()
+        if looks_like_domain(d)
     })[:100]
     return {"urls": urls, "ips": ips, "domains": domains}
 

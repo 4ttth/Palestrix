@@ -23,7 +23,9 @@ class Settings(BaseSettings):
     iso_storage: str = "local"
     iso_storage_path: str = "/var/lib/vz/template/iso"
 
-    boot_grace_seconds: int = 45
+    # Windows needs this long to boot, sign in and start the monitor. Too short
+    # and the window closes on a sample that has barely started.
+    boot_grace_seconds: int = 90
     detonation_seconds: int = 180
     # Hard ceiling on how long a clone may stay alive, measured from the top
     # of the run so clone/ISO time counts against it. docs/sandbox-security.md
