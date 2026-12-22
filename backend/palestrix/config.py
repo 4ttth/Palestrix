@@ -149,6 +149,15 @@ class Settings(BaseSettings):
     docker_cpu_limit: str = "1.0"
     docker_network_prefix: str = "net-"  # tenant network: net-<tenant_id>
 
+    # VirtualBox adapter: the low-spec demonstration path for the "vm" kind
+    # (docs/demo-virtualbox.md). Excludes Proxmox: the app refuses to start
+    # with both. Its timings are never study data (PLAN.md G-11).
+    virtualbox_enabled: bool = False
+    virtualbox_binary: str = "VBoxManage"
+    virtualbox_snapshot: str = ""  # snapshot to clone as a linked clone; empty = full clone
+    virtualbox_boot_timeout_seconds: float = 180.0
+    virtualbox_stop_timeout_seconds: float = 30.0
+
     # Malware sandbox (Phase 6). The demo detonator runs real static analysis
     # on the submitted bytes and a clearly-labelled synthetic behavior trace —
     # it never executes a sample, so it is safe in dev/test. A deployment sets

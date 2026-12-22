@@ -23,9 +23,9 @@ this codebase and that paper disagree, the paper wins.
 
 All eight development increments are functionally built, plus the
 assignment-page and lab-authoring block ([roadmap](docs/roadmap-authoring-and-courses.md)),
-and the backend suite passes **243 tests**. What remains is the evaluation apparatus the study
-requires — a Track A performance harness and the ISO/IEC 25010 questionnaire —
-neither of which exists yet. See [PLAN.md §6](PLAN.md).
+and the backend suite passes **261 tests**. What remains is the evaluation apparatus the study
+requires — Track A runs on the reference host and the ISO/IEC 25010 questionnaire —
+neither of which is done yet. See [PLAN.md §6](PLAN.md).
 
 | # | Increment | State |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ neither of which exists yet. See [PLAN.md §6](PLAN.md).
 | 7 | Malware sandbox: static pre-analysis, ATT&CK verdict, sealed storage | Built |
 | 8 | Multitenancy, hardening, and Canvas LTI 1.3 | Built |
 | — | Assignment pages, student deadlines, teacher VM lab authoring ([roadmap](docs/roadmap-authoring-and-courses.md)) | Built; authoring image unreviewed on hardware |
-| — | **Track A performance harness** | **Not started** |
+| — | Track A performance harness ([runbook](docs/track-a-harness.md)) | Built; not yet run on the reference host |
 | — | **ISO/IEC 25010 instrument** | **Not started** |
-| — | **VirtualBox demo adapter** (low-spec demo path) | **Not started** |
+| — | VirtualBox demo adapter ([runbook](docs/demo-virtualbox.md)) | Built; not yet tried with a real guest system |
 
 ---
 
@@ -53,7 +53,7 @@ pip install -r backend/requirements-dev.txt
 pip install -e plugins/palestrix-provider-demo    # required: entry-point discovery
 
 # 2 — verify
-pytest backend/tests -q                           # → 101 passed
+pytest backend/tests -q                           # → 261 tests
 
 # 3 — the core API
 python -m palestrix.seed                          # demo tenant, users, event
@@ -68,14 +68,15 @@ Sign in with the seed account `rafaela@example.edu` / `palestrix-dev-only!`
 `NEXT_PUBLIC_PALESTRIX_API`, defaulting to `http://localhost:8000`.
 
 > Skipping the `pip install -e` step makes four plugin tests fail. They are not
-> defects — the reference plugin is discovered through entry points and must be
-> installed. Tracked as G-06 in [PLAN.md](PLAN.md).
+> defects: the reference plugin is discovered through entry points and must be
+> installed. The failure message says so.
 
 > **Development defaults are not evaluation defaults.** Out of the box the
 > queue runs inline, storage is a local folder, the reaper is off, and the
 > database is SQLite. The study's Track A requires Redis, MinIO, an active
 > reaper, and PostgreSQL. `hardening.py` warns on each. Measuring under the
-> defaults measures something the paper does not describe — see G-05.
+> defaults measures something the paper does not describe — start from
+> [`backend/evaluation.env.example`](backend/evaluation.env.example).
 
 ---
 

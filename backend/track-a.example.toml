@@ -1,0 +1,31 @@
+# Track A run settings. Copy to track-a.toml. See docs/track-a-harness.md.
+
+adapter  = "docker"          # "docker" or "proxmox"; one per run
+template = "CHANGE-ME:1.0"   # slug of a published lab of the matching kind
+base_url = "http://127.0.0.1:8000"
+output   = "track-a-results"
+
+# Workload. PLACEHOLDERS: set these to the numbers Appendix C states.
+tenants              = 3     # multitenant-concurrent
+instances_per_tenant = 4     # every scenario but quota-ceiling
+quota                = 4     # instance quota of each evaluation tenant
+over_quota           = 2     # launches beyond the quota in quota-ceiling
+ttl_minutes          = 15    # the shortest the API accepts
+
+# The protocol. Lower values are fine for a rehearsal, but the results are
+# then quarantined.
+replicates       = 5
+baseline_minutes = 30
+
+# "Back to idle" between replicates: the mean over the window may exceed the
+# baseline mean by the larger of this margin and two standard deviations.
+idle_window_minutes  = 2
+idle_timeout_minutes = 30
+idle_cpu_margin      = 2.0   # percentage points
+idle_mem_margin_gb   = 0.5
+
+# Where to sample. Point host_shell at the machine being measured: for a
+# Proxmox run that is the hypervisor, not the VM the API runs in.
+sample_interval_seconds = 5
+host_shell   = ["sh", "-c"]  # or ["ssh", "root@pve.example.edu"]
+docker_shell = ["sh", "-c"]  # [] turns docker stats off

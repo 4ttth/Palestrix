@@ -113,7 +113,7 @@ evaluation workstream is ordered first.
 Status: `OPEN` = not started · `WIP` = in progress · `DONE` = closed ·
 `DECIDE` = blocked on an author decision, do not act unilaterally.
 
-### G-01 · Track A performance harness missing · **OPEN** · owner: repo
+### G-01 · Track A performance harness · **BUILT**, not yet run on the reference host · owner: repo
 
 The paper's Appendix C specifies a protocol the repo has no code for.
 Required by Objective 8 and the entire Performance Efficiency characteristic.
@@ -194,7 +194,7 @@ high-risk excision that lands squarely on the Canvas passback path, and
 Objective 7 would need a replacement grade source. Do not start it without an
 explicit instruction.
 
-### G-05 · Runtime defaults contradict the Track A configuration · **OPEN** · owner: repo
+### G-05 · Runtime defaults contradict the Track A configuration · **CLOSED** (`backend/evaluation.env.example`) · owner: repo
 
 The paper commits to a specific evaluation configuration: "The queue will be
 set to its Redis backend so that provisioning is carried out by a separate
@@ -216,7 +216,7 @@ A measurement taken under the defaults measures something the paper does not
 describe. Ship a single committed **evaluation profile** so every run is
 reproducible and provably the configuration the paper claims.
 
-### G-06 · Test-suite closure criterion not reproducible · **OPEN** · owner: repo
+### G-06 · Test-suite closure criterion not reproducible · **CLOSED** (CI installs the plugin; tests name the missing step) · owner: repo
 
 Per §2. The paper's Table 3 note — "An increment is closed only when the whole
 accumulated test suite passes" — cannot currently be demonstrated from a clean
@@ -324,21 +324,21 @@ collected until it lands.
 
 ### W1 — Evaluation apparatus *(blocks the milestone)*
 
-- [ ] **W1.1** Track A harness implementing Appendix C in full (**G-01**)
-  - [ ] Scenario runner: 4 scenarios × 5 replicates, randomised order
-  - [ ] Idle baseline capture + between-replicate re-verification
-  - [ ] Host/container sampling via `sysstat` and `docker stats`
-  - [ ] Provisioning latency from API-accept → SSE ready, server-side only
-  - [ ] Reclamation latency from expiry → reaper expired event
-  - [ ] Results log keyed by scenario/replicate/tenant/adapter/instance
-  - [ ] Separate Docker and Proxmox VE runs
-  - [ ] Export shaped for Jamovi (descriptives, and median alongside mean for
+- [x] **W1.1** Track A harness implementing Appendix C in full (**G-01**)
+  - [x] Scenario runner: 4 scenarios × 5 replicates, randomised order
+  - [x] Idle baseline capture + between-replicate re-verification
+  - [x] Host/container sampling via `sysstat` and `docker stats`
+  - [x] Provisioning latency from API-accept → SSE ready, server-side only
+  - [x] Reclamation latency from expiry → reaper expired event
+  - [x] Results log keyed by scenario/replicate/tenant/adapter/instance
+  - [x] Separate Docker and Proxmox VE runs
+  - [x] Export shaped for Jamovi (descriptives, and median alongside mean for
         both latencies, as the paper's Data Analysis section requires)
-  - [ ] Stamp every record with the provider adapter **and** the host
+  - [x] Stamp every record with the provider adapter **and** the host
         specification, and **refuse reference-grade output under the
         VirtualBox adapter** — demo runs are quarantined, never reported as
         Track A (**G-11**)
-- [ ] **W1.2** Committed evaluation deployment profile (**G-05**)
+- [x] **W1.2** Committed evaluation deployment profile (**G-05**)
 - [ ] **W1.3** ISO/IEC 25010 instrument, 8 sub-scales + demographics (**G-02**)
   - [ ] Item bank adapted from Dela Rosa & Abad (2025)
   - [ ] I-CVI / S-CVI scoring sheet (Yusoff, 2019)
@@ -348,7 +348,7 @@ collected until it lands.
 ### W2 — Contract conformance
 
 - [ ] **W2.1** Renumber phases → increments 1–8 everywhere (**G-03**)
-- [ ] **W2.2** Make the test suite green from a clean clone (**G-06**)
+- [x] **W2.2** Make the test suite green from a clean clone (**G-06**)
 - [ ] **W2.3** Resolve the autograding conflict — *awaiting decision* (**G-04**)
 
 ### W3 — Paper remediation *(author-owned, tracked here)*
@@ -374,13 +374,13 @@ Runs in parallel with W1 — it blocks nothing, and blocks on nothing. Its
 purpose is a credible end-to-end demonstration on a laptop. Read **G-11**
 before starting; the measurement rule there is not negotiable.
 
-- [ ] **W5.1** VirtualBox provider adapter (`orchestration/virtualbox.py`)
-  - [ ] Drive the `VBoxManage` CLI with an **injectable runner**, mirroring
+- [x] **W5.1** VirtualBox provider adapter (`orchestration/virtualbox.py`)
+  - [x] Drive the `VBoxManage` CLI with an **injectable runner**, mirroring
         `DockerProvider` exactly, so tests use a recorded runner and CI never
         needs VirtualBox installed
-  - [ ] Satisfy the `InstanceProvider` protocol: `provision()`, `destroy()`,
+  - [x] Satisfy the `InstanceProvider` protocol: `provision()`, `destroy()`,
         optional `stop()` (ACPI power button, falling back to poweroff)
-  - [ ] **Resolve the kind collision.** VirtualBox wants `kinds = ("vm",)` —
+  - [x] **Resolve the kind collision.** VirtualBox wants `kinds = ("vm",)` —
         the same kind Proxmox claims. Both are *core-owned*, so the registry's
         guard (`existing.owner_plugin != owner_plugin` → `None != None`) **does
         not fire**: the later `register_provider` call silently overwrites the
@@ -389,15 +389,15 @@ before starting; the measurement rule there is not negotiable.
         by configuration**, with an explicit startup guard that refuses to boot
         when both `PALESTRIX_PROXMOX_ENABLED` and `PALESTRIX_VIRTUALBOX_ENABLED`
         are set. A silent, order-dependent winner is the worst outcome here.
-  - [ ] Idempotency by instance id. VirtualBox has no Docker-style label
+  - [x] Idempotency by instance id. VirtualBox has no Docker-style label
         mechanism, so use a deterministic VM name (`palestrix-<instance_id>`)
         plus guest properties for the mapping — a re-run provision reuses or
         replaces, never duplicates (`docs/ephemeral-lifecycle.md`)
-  - [ ] Fill the access fields (host/port/proto) via a per-instance NAT
+  - [x] Fill the access fields (host/port/proto) via a per-instance NAT
         port-forward rule, since an internal network gives the host no route in
-  - [ ] Emit progress through `add_log` so the SSE stream behaves identically
+  - [x] Emit progress through `add_log` so the SSE stream behaves identically
         to Docker and Proxmox — the demo must show a *real* provisioning log
-  - [ ] Config in the established pattern: `virtualbox_enabled: bool = False`,
+  - [x] Config in the established pattern: `virtualbox_enabled: bool = False`,
         `virtualbox_binary: str = "VBoxManage"`
 
 #### W5.2 — Tenant isolation mapping, and its honest limits
@@ -410,10 +410,10 @@ The three adapters isolate tenants by genuinely different mechanisms:
 | Docker | `net-<tenant_id>` bridge with `--subnet` | `tenant.network_cidr` |
 | VirtualBox | internal network, no host NIC path | *neither* |
 
-- [ ] Map each tenant to a VirtualBox **internal network**
+- [x] Map each tenant to a VirtualBox **internal network**
       (`--intnet palestrix-<tenant_id>`), which carries no path to the host
       NIC at all
-- [ ] Treat `tenant.vlan_id` as **not applicable** under VirtualBox — leave it
+- [x] Treat `tenant.vlan_id` as **not applicable** under VirtualBox — leave it
       null and surface it as such. A demo must never imply that VLAN-backed
       isolation was demonstrated when it was not. An internal network is
       arguably *stricter* (traffic never reaches a physical NIC), but it does
@@ -428,12 +428,12 @@ The three adapters isolate tenants by genuinely different mechanisms:
         a laptop) so the demo does not quietly fall back to the development
         defaults flagged in **G-05**
 
-- [ ] **W5.4** `docs/demo-virtualbox.md` runbook — host prerequisites, the
+- [x] **W5.4** `docs/demo-virtualbox.md` runbook — host prerequisites, the
       mutual-exclusion switch, seeding the demonstration tenant, and an ordered
       walkthrough. State at the top that this path produces **no reportable
       performance data**.
 
-- [ ] **W5.5** Adapter tests in `test_orchestration.py`, recorded-runner style:
+- [x] **W5.5** Adapter tests in `test_orchestration.py`, recorded-runner style:
       provision/stop/destroy, idempotent re-provision, internal-network
       attachment, and the both-adapters-enabled startup refusal
 
@@ -476,6 +476,36 @@ below carries a dated entry.
 
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
+
+### 2026-12-22 — VirtualBox demo adapter (W5.1, W5.2, W5.4, W5.5)
+
+- `orchestration/virtualbox.py`, off by default, with an injectable runner.
+  The app refuses to start with it and Proxmox both configured. Tenants
+  created under it get no VLAN number. Runbook: docs/demo-virtualbox.md.
+- Differs from the W5 text in one place: the guard keys on
+  `PALESTRIX_PROXMOX_HOST`, because no `PALESTRIX_PROXMOX_ENABLED` exists.
+- Verified on VirtualBox 7.2.8 with an empty VM: linked clone, replaced
+  leftover, networks, forced power-off, delete. **Not verified:** a guest with
+  an operating system, so neither the SSH wait nor a clean shutdown.
+- W5.3 (laptop profile) is open. Note for it: the Redis worker forks, so it
+  cannot run on a Windows laptop.
+
+### 2026-12-22 — Track A harness (W1.1, W1.2) and the reproducible suite (W2.2)
+
+- `palestrix/evaluation/`: the Appendix C protocol, with a recorded random
+  order, idle checks against the baseline, `sar` and `docker stats` sampling,
+  resume, and CSV output for Jamovi. Runbook: docs/track-a-harness.md.
+- Results land in `reference/` only when adapter, configuration, protocol and
+  every replicate qualify; otherwise `quarantine/`, with the reasons (G-11).
+- Building it exposed three platform bugs, now fixed: simultaneous launches
+  all passed the quota check (8 of 8 against a quota of 3 on PostgreSQL),
+  instance ids could collide with old rows, and `destroyed_at` was stamped
+  before the destroy ran.
+- Verified: a whole run against the demo provider (quarantined, as it must
+  be), and the sampling scripts on Debian 12 with sysstat 12.6.1.
+- **Not verified:** a run on the reference deployment with a real adapter.
+- **Authors:** put Appendix C's workload sizes in `track-a.toml`; the ones in
+  the example file are placeholders. The idle margins need a sentence too.
 
 ### 2026-12-22 — Roadmap M10: docs and ledger
 

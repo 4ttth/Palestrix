@@ -15,6 +15,8 @@ clients over SSE, so the log rows are the live progress stream.
 from __future__ import annotations
 
 import secrets
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Protocol, runtime_checkable
 
@@ -113,10 +115,27 @@ def active_providers() -> list[InstanceProvider]:
     return seen
 
 
+_live: ContextVar[bool] = ContextVar("palestrix_live_logs", default=False)
+
+
+@contextmanager
+def live_logs():
+    """Inside this block every add_log commits, so people following the log
+    stream see each step as it happens instead of all of them at the end. Only
+    for jobs that own their session: it commits the caller's other changes too."""
+    token = _live.set(True)
+    try:
+        yield
+    finally:
+        _live.reset(token)
+
+
 def add_log(db: "Session", instance_id: str, msg: str, level: str = "info") -> None:
     from .models import InstanceLog
 
     db.add(InstanceLog(instance_id=instance_id, msg=msg, level=level))
+    if _live.get():
+        db.commit()
 
 
 class DemoProvider:

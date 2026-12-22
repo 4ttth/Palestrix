@@ -31,3 +31,7 @@ __pycache__/
 backend/*.db
 backend/.objects/
 backend/.pytest_cache/
+
+# Track A output and local settings (docs/track-a-harness.md)
+backend/track-a-results/
+backend/track-a.toml

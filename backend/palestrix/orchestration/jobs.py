@@ -16,7 +16,7 @@ from ..config import get_settings
 from ..db import SessionLocal
 from ..events import emit
 from ..models import Instance, InstanceState, LabTemplate, User
-from ..providers import add_log, provider_for_kind
+from ..providers import add_log, live_logs, provider_for_kind
 from .queue import enqueue, job
 
 logger = logging.getLogger("palestrix.jobs")
@@ -52,7 +52,8 @@ def provision_instance(instance_id: str, attempt: int = 1) -> None:
         db.commit()  # visible to SSE followers before the (slow) provider work
 
         try:
-            provider.provision(db, instance, template)
+            with live_logs():
+                provider.provision(db, instance, template)
         except Exception as exc:
             logger.warning("provision %s attempt %s failed: %s", instance_id, attempt, exc)
             add_log(db, instance.id, f"provision failed: {exc}", level="warn")
@@ -102,7 +103,8 @@ def save_authoring(session_id: str) -> None:
         if session is None or session.state != "saving":
             return
         try:
-            run_save(db, session)
+            with live_logs():
+                run_save(db, session)
         except Exception as exc:  # noqa: BLE001
             db.rollback()
             session = db.get(AuthoringSession, session_id)

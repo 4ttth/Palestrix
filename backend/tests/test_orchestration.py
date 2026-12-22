@@ -565,3 +565,27 @@ def test_reaper_stamps_the_end_of_the_destroy_and_commits_each(client, teacher, 
         assert all(stamp >= end for stamp, end in zip(stamps, finished))
     finally:
         db.close()
+
+
+def test_provisioning_steps_are_visible_while_it_is_still_running(client, teacher, student, monkeypatch):
+    """The log stream reads committed rows, so a step nobody committed is a
+    step nobody sees until the VM is already up."""
+    from palestrix.db import SessionLocal
+    from palestrix.models import Instance, InstanceLog, InstanceState
+    from palestrix.providers import DemoProvider, add_log
+
+    seen = []
+
+    def provision(self, db, instance, template):
+        add_log(db, instance.id, "step one")
+        with SessionLocal() as other:
+            lines = [row.msg for row in other.query(InstanceLog).filter_by(instance_id=instance.id)]
+            seen.append((lines, other.get(Instance, instance.id).state))
+        instance.state = InstanceState.running
+        add_log(db, instance.id, "instance running", level="ok")
+
+    monkeypatch.setattr(DemoProvider, "provision", provision)
+    template = _publish_container_template(client, teacher)
+    client.post("/api/v1/instances", json={"template_id": template["id"]}, headers=student)
+    assert seen == [(["step one"], InstanceState.provisioning)]
+    _cleanup(client, student)
