@@ -1,0 +1,9 @@
+# Real mistakes only (syntax errors, undefined names, unused imports), no style rules.
+extend-exclude = ["node_modules", "out", ".next"]
+
+[lint]
+select = ["E9", "F"]
+
+[lint.per-file-ignores]
+# pytest fixtures imported from another test module look like redefinitions.
+"backend/tests/*" = ["F811"]

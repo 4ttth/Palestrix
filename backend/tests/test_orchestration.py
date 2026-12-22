@@ -4,7 +4,6 @@ failure/retry policy, and both real adapters driven against fakes — the
 Docker adapter with a recorded CLI runner, the Proxmox adapter with an
 httpx.MockTransport standing in for a PVE cluster."""
 
-import io
 import json
 import uuid
 from datetime import datetime, timedelta, timezone

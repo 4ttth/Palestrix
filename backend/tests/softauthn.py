@@ -22,10 +22,6 @@ import struct
 import cbor2
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.asymmetric.utils import (
-    decode_dss_signature,
-    encode_dss_signature,
-)
 
 AAGUID = b"\x00" * 16
 # Flags: UP (0x01) | UV (0x04) | AT (0x40) -- user present, user verified,

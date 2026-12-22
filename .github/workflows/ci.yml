@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# A newer push to the same PR cancels the older run; master runs always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Docs-only changes (docs/ and top-level .md; the Academy lessons are .md too,
+  # but they are tested) skip the real jobs. This is a job, not `paths-ignore`,
+  # because a workflow that never starts would leave "CI passed" pending.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Three dots: only what this branch changed, not what landed on master since.
+          if files=$(git diff --name-only "$BASE...HEAD"); then
+            if printf '%s\n' "$files" | grep -qvE '^docs/|^[^/]+\.md$|^$'; then code=true; else code=false; fi
+          else
+            code=true  # no usable base (first push, force push): run everything
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  typecheck:
+    name: Typecheck
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  build:
+    name: Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-${{ hashFiles('package-lock.json') }}-
+      - run: npm ci
+      - name: App build
+        run: npm run build
+      - name: Static demo build
+        run: npm run build:works
+
+  lint:
+    name: Python lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run ruff==0.17.8 check backend sandbox-coordinator plugins labs
+
+  backend:
+    name: Backend tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"  # what the install guides deploy
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install (with the demo plugin the plugin tests discover)
+        run: pip install -r backend/requirements-dev.txt ./plugins/palestrix-provider-demo
+      - run: python -m pytest -q
+        working-directory: backend
+
+  sandbox:
+    name: Sandbox coordinator tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements-dev.txt
+            sandbox-coordinator/requirements.txt
+      - run: pip install -r sandbox-coordinator/requirements.txt "pytest>=8.3" "httpx>=0.28"
+      - run: python -m pytest -q
+        working-directory: sandbox-coordinator
+
+  # The one check branch protection should require.
+  passed:
+    name: CI passed
+    if: always()
+    needs: [changes, typecheck, build, lint, backend, sandbox]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "$RESULTS"
+          [ "$CHANGES" = success ] || exit 1
+          case " $RESULTS " in *failure*|*cancelled*) exit 1 ;; esac
