@@ -1,4 +1,4 @@
-"""Track A performance harness: the study's Appendix C protocol, end to end.
+"""Track A performance harness: the study's Appendix F protocol, end to end.
 
     python -m palestrix.evaluation.track_a check --config track-a.toml
     python -m palestrix.evaluation.track_a run   --config track-a.toml
@@ -12,6 +12,9 @@ is a difference between two timestamps the platform itself stored:
 - reclamation: ``expires_at`` to ``destroyed_at`` (the reaper finished the
   destroy and released quota). It includes the wait for the next reaper pass.
 
+The multitenant scenario also confirms isolation: a lab of one tenant tries to
+connect to a lab of another, and must not get through.
+
 Run it where the API runs, with the same environment, because it reads those
 rows from the platform's database. See docs/track-a-harness.md.
 """
@@ -22,6 +25,7 @@ import argparse
 import json
 import logging
 import random
+import signal
 import statistics
 import sys
 import threading
@@ -228,10 +232,14 @@ class Harness:
             count = min(remaining, 60)
             samples += sample_host(self.host, interval, count)
             remaining -= count
-        cpu = [s.cpu_percent for s in samples]
-        mem = [s.mem_used_gb for s in samples]
+        return self._summary([(s.t, s.cpu_percent, s.mem_used_gb) for s in samples])
+
+    @staticmethod
+    def _summary(samples: list[tuple[float, float, float]]) -> dict:
+        cpu = [c for _, c, _ in samples]
+        mem = [m for _, _, m in samples]
         sd = lambda v: statistics.stdev(v) if len(v) > 1 else 0.0  # noqa: E731
-        return {"samples": len(samples), "from": samples[0].t, "to": samples[-1].t,
+        return {"samples": len(samples), "from": samples[0][0], "to": samples[-1][0],
                 "cpu_mean": statistics.fmean(cpu), "cpu_sd": sd(cpu),
                 "mem_mean_gb": statistics.fmean(mem), "mem_sd_gb": sd(mem)}
 
@@ -240,7 +248,23 @@ class Harness:
         if busy:
             raise HarnessError(f"{busy} instance(s) are active; the idle baseline needs none")
         self.say(f"idle baseline: {self.cfg.baseline_minutes:g} minutes")
-        out = self._window(self.cfg.baseline_minutes)
+        # Containers are sampled over the same window as the host, by the same
+        # recorder a replicate uses, so both sides carry the same probe cost.
+        recorder = Recorder(self.host, self.docker, self.cfg.sample_interval_seconds)
+        recorder.start()
+        stop_at = time.monotonic() + self.cfg.baseline_minutes * 60
+        while time.monotonic() < stop_at and recorder.is_alive():
+            time.sleep(min(1.0, max(0.0, stop_at - time.monotonic())))
+        host_samples, container_samples = recorder.finish()
+        out = self._summary([(s["t"], s["cpu_percent"], s["mem_used_gb"]) for s in host_samples])
+        moments: dict[float, list[dict]] = {}
+        for s in container_samples:
+            moments.setdefault(s["t"], []).append(s)
+        out["containers"] = {
+            "running": max((len({s["name"] for s in m}) for m in moments.values()), default=0),
+            "cpu_mean": statistics.fmean(sum(s["cpu_percent"] for s in m) for m in moments.values()) if moments else 0.0,
+            "mem_mean_gb": statistics.fmean(sum(s["mem_used_gb"] for s in m) for m in moments.values()) if moments else 0.0,
+        } if self.docker is not None else {}
         if self.active_instances():
             raise HarnessError("someone launched an instance during the idle baseline; start again")
         return out
@@ -302,6 +326,30 @@ class Harness:
             self.sleep(2)
         return True
 
+    def isolation(self, rows: list[dict]) -> list[dict]:
+        """One running lab per tenant, each tried against every other tenant's.
+        ``control`` is the same probe against the lab itself: unless that gets
+        through, a blocked result would prove nothing."""
+        first: dict[str, str] = {}
+        with SessionLocal() as db:
+            for row in rows:
+                inst = db.get(Instance, row["instance_id"]) if row["instance_id"] else None
+                if inst is not None and inst.state is InstanceState.running:
+                    first.setdefault(row["tenant"], inst.id)
+            provider = provider_for_kind(self.template(db).kind)
+            if not hasattr(provider, "can_connect") or len(first) < 2:
+                return []
+            labs = {tenant: db.get(Instance, iid) for tenant, iid in first.items()}
+            inside = {tenant: provider.lab_address(db, inst) for tenant, inst in labs.items()}
+            out = []
+            for source, inst in labs.items():
+                control = provider.can_connect(db, inst, *inside[source])
+                for target in labs.keys() - {source}:
+                    for host, port in {inside[target], (labs[target].host, labs[target].port)}:
+                        out.append({"from_tenant": source, "to_tenant": target, "address": f"{host}:{port}",
+                                    "control": control, "connected": provider.can_connect(db, inst, host, port)})
+        return out
+
     def _timings(self, row: dict) -> dict:
         """Fill in what the platform recorded about a launch."""
         blank = {"accepted_at": None, "ready_at": None, "expires_at": None, "reclaimed_at": None,
@@ -336,6 +384,7 @@ class Harness:
         started = datetime.now(timezone.utc)
         host_samples: list[dict] = []
         container_samples: list[dict] = []
+        isolation: list[dict] = []
         try:
             if scenario == "single-sequential":
                 rows = []
@@ -349,6 +398,16 @@ class Harness:
                     rows = list(pool.map(lambda job: self._launch(*job, gate), launches))
                 if not self._wait_states([r["instance_id"] for r in rows if r["instance_id"]], SETTLED, cfg.settle_timeout_minutes):
                     problems.append("some instances did not settle in time")
+            if scenario == "multitenant-concurrent":
+                try:
+                    isolation = self.isolation(rows)
+                except Exception as exc:  # noqa: BLE001 -- recorded; the labs must still be waited out
+                    problems.append(f"isolation check failed: {exc}")
+                if not isolation or not all(i["control"] for i in isolation):
+                    problems.append("isolation between tenants could not be confirmed")
+                for i in isolation:
+                    if i["connected"]:
+                        problems.append(f"not isolated: {i['from_tenant']} reached {i['to_tenant']} at {i['address']}")
             ids = [r["instance_id"] for r in rows if r["instance_id"]]
             if not self._wait_states(ids, (InstanceState.expired, InstanceState.failed), cfg.ttl_minutes + cfg.reclaim_timeout_minutes):
                 problems.append("some instances were not reclaimed in time")
@@ -372,7 +431,7 @@ class Harness:
             problems.append("no host samples")
         return {"scenario": scenario, "replicate": number, "order": order, "started_at": started.isoformat(),
                 "finished_at": datetime.now(timezone.utc).isoformat(), "idle_check": idle, "problems": problems,
-                "instances": rows, "host_samples": host_samples, "container_samples": container_samples}
+                "isolation": isolation, "instances": rows, "host_samples": host_samples, "container_samples": container_samples}
 
     # -- the whole run ---------------------------------------------------------
 
@@ -399,11 +458,29 @@ class Harness:
                         "queue_workers": worker_count()}
             for problem in manifest["protocol_problems"]:
                 self.say(f"not reference-grade: {problem}")
-            self.ensure_accounts()
-            manifest["baseline"] = self.baseline()
-            folder.mkdir(parents=True)
-        self._save(folder / "manifest.json", manifest)
+        self.ensure_accounts()
+        try:
+            if "baseline" not in manifest:
+                manifest["baseline"] = self.baseline()
+                folder.mkdir(parents=True)
+            self._save(folder / "manifest.json", manifest)
+            return self._replicates(folder, manifest)
+        finally:
+            self.retire_tenants()
 
+    def retire_tenants(self) -> None:
+        """Archive the evaluation tenants. New accounts join the only active
+        tenant by themselves, which stops working while these are active."""
+        with SessionLocal() as db:
+            for t in range(self.cfg.tenants):
+                tenant = db.get(Tenant, f"track-a-{t + 1}")
+                if tenant is not None and not tenant.archived:
+                    tenant.archived = True
+                    active_cloud().retire_tenant(db, tenant)
+            db.commit()
+
+    def _replicates(self, folder: Path, manifest: dict) -> Path:
+        cfg = self.cfg
         order = plan(cfg, manifest["seed"])
         reps = []
         for position, (scenario, number) in enumerate(order, start=1):
@@ -427,7 +504,7 @@ class Harness:
             "run_id": manifest["run_id"], "grade": manifest["grade"], "adapter": manifest["adapter"],
             "host": f"{host.get('hostname', '?')}: {host.get('cpu_model', '?')}, {host.get('cpu_threads', '?')} threads, "
                     f"{int(host.get('mem_total_kb') or 0) / 1048576:.0f} GiB",
-        })
+        }, manifest["baseline"])
         final = folder.parent.parent / manifest["grade"] / folder.name
         final.parent.mkdir(parents=True, exist_ok=True)
         folder.rename(final)
@@ -459,6 +536,9 @@ def main(argv: list[str] | None = None) -> int:
         activate_configured_cloud()
         harness = Harness(cfg)
         if args.command == "run":
+            # A stopped service unwinds like Ctrl+C: finished replicates are
+            # kept and the evaluation tenants are retired.
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped; continue with --resume"))
             harness.run(args.resume)
             return 0
         print("measured host:", json.dumps(host_spec(harness.host), indent=2))

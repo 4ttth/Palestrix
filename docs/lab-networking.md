@@ -196,8 +196,12 @@ iptables -S INPUT
 Persist them (`iptables-persistent`, or the Proxmox host firewall) — an
 unsaved rule set dies at the next reboot and silently reopens the hole. If a
 lab needs internet (e.g. `apt`), add a NAT rule for that VLAN explicitly —
-never a bridge. Inter-tenant isolation *is* structural: different VLAN tags
-cannot see each other on a VLAN-aware bridge.
+never a bridge. Different VLAN tags cannot see each other on
+the bridge, but once a second tenant has a gateway here, **this host routes between them**. Block that too:
+
+```sh
+iptables -I FORWARD 1 -i vmbr1.+ -o vmbr1.+ -j DROP
+```
 
 A stronger variant, if you want the guarantee not to rest on the hypervisor's
 rule set: move the tenant gateways off the Proxmox host onto a small dedicated

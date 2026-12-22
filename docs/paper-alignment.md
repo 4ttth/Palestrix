@@ -22,7 +22,7 @@ paper's. Change either the paper or the platform wherever a row says **Differs**
 | Tenants with their own VLAN, subnet and quota | 20 | `tenancy/` |
 | Canvas through LTI 1.3: roster and grades | 22 | `integrations/canvas.py`, tested against a mock |
 | Production boot guard | 62 | `hardening.py` |
-| Track A: scenarios, five shuffled replicates, idle baseline, traceable records | 34-36, 95 | [track-a-harness.md](track-a-harness.md) |
+| Track A: scenarios, five shuffled replicates, idle baseline and percentage above it, isolation check, traceable records | 34-36, 41, 94-95 | [track-a-harness.md](track-a-harness.md) |
 | Exporting results (AF-19) | 93 | Gradebook CSV, Track A CSV files |
 
 ## Differs: the platform lacks what the paper says
@@ -35,7 +35,6 @@ paper's. Change either the paper or the platform wherever a row says **Differs**
 | User manuals for students, teachers and administrators | 18 | Only course and user management is written |
 | Team-based labs (AF-14) | 93 | Not built: every lab and CTF entry is individual |
 | Instructor and trainee analytics (AF-17, AF-18) | 93 | Partial: gradebook, dashboard and leaderboards, no analytics screen |
-| Processor and memory as a percentage above the idle baseline | 41 | Both are recorded; the percentage is not yet calculated |
 
 ## Differs: the paper needs a decision or an edit
 
@@ -52,6 +51,10 @@ paper's. Change either the paper or the platform wherever a row says **Differs**
   development. Appendix A (76): two cybersecurity, one systems or network, two software engineers.
 - **Instruments.** Pages 28-33 describe one acceptability questionnaire for all three groups. Appendices A to C
   describe a separate instrument for each group.
+- **Track A workload sizes (35, 94).** The paper says "a fixed count" and "two or more tenants" without numbers.
+  State the ones used in `deploy/track-a/*.toml`.
+- **Track A's Docker host.** Docker runs in its own VM, so that run's processor and memory figures describe the VM.
+  Give its specification beside the workstation's.
 - **Three scenarios or four.** Page 35 says three workload scenarios; Table F1 lists four, counting the
   sequential and concurrent runs separately. The harness follows Table F1.
 

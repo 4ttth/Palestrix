@@ -148,6 +148,15 @@ def add_log(db: "Session", instance_id: str, msg: str, level: str = "info") -> N
         db.commit()
 
 
+def connect_script(host: str, port: int) -> str:
+    """Shell that prints "open" when a TCP connection succeeds. Labs differ in
+    what they ship, so it takes bash or netcat, whichever is there."""
+    return (
+        f"if command -v bash >/dev/null; then timeout 4 bash -c '</dev/tcp/{host}/{int(port)}'; "
+        f"else nc -z -w 4 {host} {int(port)} </dev/null; fi >/dev/null 2>&1 && echo open || echo closed"
+    )
+
+
 class DemoProvider:
     """Built-in placeholder provider: instant transitions with real registry
     side effects (states, logs, endpoints). The development and test default;

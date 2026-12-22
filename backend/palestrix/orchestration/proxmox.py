@@ -28,7 +28,7 @@ import httpx
 
 from ..config import get_settings
 from ..models import InstanceState
-from ..providers import MissingPrivilege, add_log
+from ..providers import MissingPrivilege, add_log, connect_script
 from ..tls import client_verify
 
 logger = logging.getLogger("palestrix.proxmox")
@@ -479,6 +479,15 @@ class ProxmoxProvider:
                 row.state = InstanceState.expired
 
     # -- authoring calls (roadmap M5) ----------------------------------------------
+
+    def lab_address(self, db, instance) -> tuple[str, int]:
+        """Where a neighbour would find this lab (the Track A isolation probe)."""
+        return instance.host, instance.port
+
+    def can_connect(self, db, instance, host: str, port: int) -> bool:
+        """Whether a program inside the lab can open a TCP connection."""
+        _, out, _ = self.agent_exec(self.vmid_for(instance), ["/bin/sh", "-c", connect_script(host, port)])
+        return out.strip() == "open"
 
     def vmid_for(self, instance) -> int:
         """The Proxmox VMID behind an instance (clones are named by instance id)."""

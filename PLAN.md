@@ -115,7 +115,7 @@ Status: `OPEN` = not started · `WIP` = in progress · `DONE` = closed ·
 
 ### G-01 · Track A performance harness · **BUILT**, not yet run on the reference host · owner: repo
 
-The paper's Appendix C specifies a protocol the repo has no code for.
+The paper's Appendix F specifies a protocol the repo has no code for.
 Required by Objective 8 and the entire Performance Efficiency characteristic.
 
 The protocol demands, verbatim from the paper:
@@ -300,7 +300,7 @@ deployment as "a single Proxmox VE workstation owned by the institution" and
 states that "no figure will be presented as a property of the platform
 independent of the machine it ran on." Therefore:
 
-> **No VirtualBox telemetry may ever be reported as Track A data.** Appendix C
+> **No VirtualBox telemetry may ever be reported as Track A data.** Appendix F
 > scenarios remain Docker and Proxmox VE only. The harness must refuse to emit
 > a reference-grade results file when running under the VirtualBox adapter.
 
@@ -324,7 +324,7 @@ collected until it lands.
 
 ### W1 — Evaluation apparatus *(blocks the milestone)*
 
-- [x] **W1.1** Track A harness implementing Appendix C in full (**G-01**)
+- [x] **W1.1** Track A harness implementing Appendix F in full (**G-01**)
   - [x] Scenario runner: 4 scenarios × 5 replicates, randomised order
   - [x] Idle baseline capture + between-replicate re-verification
   - [x] Host/container sampling via `sysstat` and `docker stats`
@@ -503,7 +503,7 @@ now blocked.
 
 ### 2026-12-22 — Track A harness (W1.1, W1.2) and the reproducible suite (W2.2)
 
-- `palestrix/evaluation/`: the Appendix C protocol, with a recorded random
+- `palestrix/evaluation/`: the Appendix F protocol, with a recorded random
   order, idle checks against the baseline, `sar` and `docker stats` sampling,
   resume, and CSV output for Jamovi. Runbook: docs/track-a-harness.md.
 - Results land in `reference/` only when adapter, configuration, protocol and
@@ -515,7 +515,7 @@ now blocked.
 - Verified: a whole run against the demo provider (quarantined, as it must
   be), and the sampling scripts on Debian 12 with sysstat 12.6.1.
 - **Not verified:** a run on the reference deployment with a real adapter.
-- **Authors:** put Appendix C's workload sizes in `track-a.toml`; the ones in
+- **Authors:** decide the workload sizes in `track-a.toml` and state them in the paper; the ones in
   the example file are placeholders. The idle margins need a sentence too.
 
 ### 2026-12-22 — Roadmap M10: docs and ledger

@@ -1,0 +1,22 @@
+# Track A on the reference workstation, docker run. Every setting is explained in
+# backend/track-a.example.toml.
+adapter  = "docker"
+template = "basic-website:1.0"
+output   = "/home/palestrix/track-a-results"
+
+# Decide these before the reference run and state them in the paper. Keep them
+# the same in both files.
+tenants              = 3
+instances_per_tenant = 4
+quota                = 4
+over_quota           = 2
+ttl_minutes          = 15
+
+replicates       = 5
+baseline_minutes = 30
+
+# Measured host: the Docker host, VM 204.
+# The name is an entry in the service user's ~/.ssh/config, for the track-a
+# login that measured-host.sh creates.
+host_shell   = ["ssh", "-o", "BatchMode=yes", "track-a@docker-labs-measured"]
+docker_shell = ["env", "DOCKER_HOST=ssh://docker-labs", "sh", "-c"]

@@ -5,7 +5,8 @@ template = "CHANGE-ME:1.0"   # slug of a published lab of the matching kind
 base_url = "http://127.0.0.1:8000"
 output   = "track-a-results"
 
-# Workload. PLACEHOLDERS: set these to the numbers Appendix C states.
+# Workload. The paper fixes the scenarios (Appendix F) but not these numbers.
+# Decide them before the reference run and state them in the paper.
 tenants              = 3     # multitenant-concurrent
 instances_per_tenant = 4     # every scenario but quota-ceiling
 quota                = 4     # instance quota of each evaluation tenant
@@ -24,8 +25,9 @@ idle_timeout_minutes = 30
 idle_cpu_margin      = 2.0   # percentage points
 idle_mem_margin_gb   = 0.5
 
-# Where to sample. Point host_shell at the machine being measured: for a
-# Proxmox run that is the hypervisor, not the VM the API runs in.
+# Where to sample: the machine that runs the labs, not the one the API runs on.
+# A Proxmox run measures the hypervisor, a Docker run the Docker host.
+# docs/track-a-harness.md has the settings for each.
 sample_interval_seconds = 5
 host_shell   = ["sh", "-c"]  # or ["ssh", "root@pve.example.edu"]
 docker_shell = ["sh", "-c"]  # [] turns docker stats off

@@ -11,10 +11,11 @@ import pytest
 
 from palestrix.db import SessionLocal
 from palestrix.evaluation import track_a
-from palestrix.evaluation.report import SCENARIOS, describe, descriptives, protocol_problems
+from palestrix.evaluation.report import SCENARIOS, above_idle, describe, descriptives, protocol_problems
 from palestrix.evaluation.sampling import SamplingError, parse_docker_stats, parse_sadf
 from palestrix.evaluation.track_a import Config, Harness, HarnessError, plan, workload
-from palestrix.models import Instance, InstanceState
+from palestrix.models import Instance, InstanceState, Tenant
+from palestrix.providers import DemoProvider
 from palestrix.orchestration.reaper import reap_expired
 
 # Real output: sysstat 12.6.1 on Debian 12, `sadf -d -U file -- -u` then `-- -r`.
@@ -61,13 +62,22 @@ def test_only_the_papers_adapters_and_protocol_are_reference_grade():
 def test_descriptives_leave_out_invalid_replicates():
     def rep(number, seconds, problems=()):
         return {"scenario": "single-concurrent", "replicate": number, "order": number, "problems": list(problems),
-                "instances": [{"outcome": "ran", "provisioning_s": s, "reclamation_s": 1.0} for s in seconds]}
+                "instances": [{"outcome": "ran", "provisioning_s": s, "reclamation_s": 1.0} for s in seconds],
+                "host_samples": [{"cpu_percent": 10.0 * number, "mem_used_gb": 4.0 + number}]}
 
-    rows = descriptives([rep(1, [1.0, 2.0, 9.0]), rep(2, [3.0, 4.0, 5.0]), rep(3, [500.0], ["host was busy"])])
+    rows = descriptives([rep(1, [1.0, 2.0, 9.0]), rep(2, [3.0, 4.0, 5.0]), rep(3, [500.0], ["host was busy"])],
+                        {"cpu_mean": 5.0, "mem_mean_gb": 4.0})
     by_level = {r["level"]: r for r in rows if r["scenario"] == "single-concurrent" and r["measure"] == "provisioning_s"}
     assert (by_level["instance"]["n"], by_level["instance"]["mean"], by_level["instance"]["median"]) == (6, 4.0, 3.5)
     assert (by_level["replicate"]["n"], by_level["replicate"]["median"]) == (2, 3.0)  # medians 2 and 4
     assert describe([])["mean"] is None
+    # Host load: one value per replicate, and its deviation from idle.
+    load = {r["measure"]: r for r in rows if r["scenario"] == "single-concurrent" and r["measure"][:3] in ("cpu", "mem")}
+    assert {r["level"] for r in load.values()} == {"replicate"}
+    assert (load["cpu_mean_percent"]["n"], load["cpu_mean_percent"]["mean"]) == (2, 15.0)
+    assert (load["cpu_above_idle_percent"]["min"], load["cpu_above_idle_percent"]["max"]) == (100.0, 300.0)
+    assert load["mem_above_idle_percent"]["mean"] == 37.5  # 25% and 50%
+    assert above_idle(3.0, 0.0) is None and above_idle(None, 5.0) is None
 
 
 def test_config_rejects_typos_and_impossible_workloads(tmp_path):
@@ -120,7 +130,7 @@ def bench(client, teacher, tmp_path):
             row.state = InstanceState.expired
         db.commit()
     cfg = Config(adapter="docker", template=slug, output=str(tmp_path / "out"), replicates=1, tenants=2,
-                 instances_per_tenant=2, quota=2, over_quota=1, seed=3, baseline_minutes=0.1, idle_window_minutes=0.1)
+                 instances_per_tenant=2, quota=2, over_quota=1, seed=3, baseline_minutes=0.005, idle_window_minutes=0.1)
     return Harness(cfg, client=client, host=fake_host, docker=fake_docker, sleep=expire_and_reap, say=lambda _: None)
 
 
@@ -147,6 +157,33 @@ def test_a_demo_run_measures_everything_and_is_quarantined(bench):
     assert {r["tenant"] for r in rows if r["scenario"] == "multitenant-concurrent"} == {"track-a-1", "track-a-2"}
     assert len(_rows(folder, "replicates.csv")) == 4
     assert _rows(folder, "host_samples.csv") and _rows(folder, "container_samples.csv")
+    (base,) = _rows(folder, "baseline.csv")
+    assert float(base["cpu_mean_percent"]) > 0 and base["containers_running"] == "1"
+    assert all(r["cpu_above_idle_percent"] for r in _rows(folder, "replicates.csv"))
+    # The demo provider has no way to look, and silence must not pass for proof.
+    assert any("could not be confirmed" in p for p in manifest["replicate_problems"])
+    with SessionLocal() as db:  # retired, or sign-ups would stop joining the real tenant
+        assert all(t.archived for t in db.query(Tenant).filter(Tenant.id.like("track-a-%")))
+
+
+@pytest.mark.parametrize("reaches, control, problem", [
+    (False, True, None), (True, True, "not isolated: track-a-"), (False, False, "could not be confirmed")])
+def test_the_multitenant_scenario_confirms_isolation(bench, monkeypatch, reaches, control, problem):
+    own = {}
+
+    def lab_address(self, db, instance):
+        own[instance.id] = (f"in-{instance.id}", 80)
+        return own[instance.id]
+
+    monkeypatch.setattr(DemoProvider, "lab_address", lab_address, raising=False)
+    monkeypatch.setattr(DemoProvider, "can_connect", lambda self, db, inst, host, port: control if (host, port) == own[inst.id] else reaches,
+                        raising=False)
+    monkeypatch.setattr(bench, "wait_idle", lambda baseline: {"verified": True})
+    bench.ensure_accounts()
+    rep = bench.replicate("multitenant-concurrent", 1, 1, {})
+    assert len(rep["isolation"]) == 4  # both ways, at the lab's own and its published address
+    found = [p for p in rep["problems"] if "isolat" in p]
+    assert (not found) if problem is None else any(problem in p for p in found)
 
 
 def test_an_interrupted_run_resumes_without_repeating(bench, monkeypatch):
@@ -208,6 +245,10 @@ def test_the_committed_evaluation_profile_is_reference_ready():
     values = {k.removeprefix("PALESTRIX_").lower(): v for k, v in pairs}
     assert set(values) <= set(Settings.model_fields)  # no misspelled setting
     assert production_readiness(Settings(_env_file=None, **values)) == []
+
+    runs = [Config.load(backend.parent / "deploy/track-a" / f"{name}.toml") for name in ("docker", "proxmox")]
+    assert all(protocol_problems(run, run.adapter, []) == [] for run in runs)
+    assert len({(r.tenants, r.instances_per_tenant, r.quota, r.over_quota, r.ttl_minutes) for r in runs}) == 1
 
     cfg = Config.load(backend / "track-a.example.toml")
     assert protocol_problems(cfg, "docker", []) == []
