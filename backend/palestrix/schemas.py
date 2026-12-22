@@ -592,6 +592,8 @@ class ChallengeIn(BaseModel):
     category: str
     points: int = Field(ge=1, le=1000)
     flag: str = Field(min_length=4)  # hashed at rest, never returned
+    description: str = Field(default="", max_length=20_000)
+    nice: str = Field(default="", max_length=256)
     palestras_award: int = Field(default=0, ge=0, le=1000)
 
 
@@ -601,6 +603,8 @@ class ChallengeOut(ORMModel):
     title: str
     category: str
     points: int
+    description: str = ""
+    nice: str = ""
     solves: int = 0
     first_blood: str | None = None  # handle
     first_blood_at: datetime | None = None

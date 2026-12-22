@@ -24,7 +24,8 @@ import type { ChallengeOut, CtfEventOut } from "@/lib/api/types";
 
 const NEW_CHALLENGE = {
   title: "",
-  category: "Web",
+  category: "Digital Forensics",
+  description: "",
   points: "250",
   flag: "",
   palestras_award: "100",
@@ -225,6 +226,7 @@ function ChallengeForm({
         {
           title: draft.title.trim(),
           category: draft.category.trim(),
+          description: draft.description,
           points: Number(draft.points),
           flag: draft.flag.trim(),
           palestras_award: Number(draft.palestras_award),
@@ -290,6 +292,17 @@ function ChallengeForm({
           required
           onChange={(e) => setDraft({ ...draft, palestras_award: e.target.value })}
           className="h-9 font-mono text-[13px]"
+        />
+      </div>
+      <div className="grid gap-1.5 sm:col-span-2">
+        <Label htmlFor="ch-description">What the student has to do (Markdown)</Label>
+        <textarea
+          id="ch-description"
+          value={draft.description}
+          required
+          rows={6}
+          onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+          className="w-full rounded-(--radius-input) border border-border-strong bg-surface px-3 py-2 text-[13px] leading-relaxed hover:border-faint focus-visible:border-accent focus-visible:outline-none"
         />
       </div>
       <div className="grid gap-1.5 sm:col-span-2">

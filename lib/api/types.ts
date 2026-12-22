@@ -307,10 +307,20 @@ export type ChallengeOut = {
   title: string;
   category: string;
   points: number;
+  description: string;
+  nice: string;
   solves: number;
   first_blood: string | null;
   first_blood_at: string | null;
   solved: boolean;
+};
+
+export type ClassLaunchRowOut = {
+  user_id: string;
+  handle: string;
+  outcome: "launched" | "already_running" | "refused";
+  instance_id: string | null;
+  reason: string | null;
 };
 
 export type FlagResultOut = {

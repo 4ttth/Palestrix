@@ -293,7 +293,7 @@ const CH: ChSeed[] = [
   ["Dorm Wi-Fi", "network", 200, 15, "lia_pkt", false], ["Stack smash 101", "pwn", 500, 1, "jun_r00t", false],
 ];
 export const CHALLENGES: ChallengeOut[] = CH.map(([title, category, points, solves, fb, solved], i) => ({
-  id: `ch-${i + 1}`, event_id: "e-practice", title, category, points, solves, first_blood: fb, first_blood_at: fb ? ago((40 - i * 3) * HOUR) : null, solved,
+  id: `ch-${i + 1}`, event_id: "e-practice", title, category, points, description: "", nice: "", solves, first_blood: fb, first_blood_at: fb ? ago((40 - i * 3) * HOUR) : null, solved,
 }));
 export const EVENT_BOARD: LeaderboardRowOut[] = [
   ["ella_dfir", 1500, 3], ["jun_r00t", 1300, 2], ["kiko_sec", 1100, 1], ["aster_vyn", 400, 1], ["bea_hex", 700, 1], ["mara.dev", 600, 1], ["lia_pkt", 500, 1], ["tonio_xss", 300, 0],

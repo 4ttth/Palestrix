@@ -12,7 +12,7 @@ testing on the Proxmox host changed.
 - **Follow-ups, Track A harness, VirtualBox adapter:** merged. See
   [docs/track-a-harness.md](docs/track-a-harness.md) and [docs/demo-virtualbox.md](docs/demo-virtualbox.md).
 - **Hardware fixes:** on branch `authoring-on-real-hardware`, not merged.
-- **Nothing here has been deployed to the live site.**
+- **Live site:** runs `abb564e` since 2026-12-22. What the paper promises and what exists: [docs/paper-alignment.md](docs/paper-alignment.md).
 - **Backend tests:** run `python -m pytest -q` from `backend/`. The plugin tests need
   `pip install -e plugins/palestrix-provider-demo` first.
 - **Frontend:** `tsc --noEmit` is clean, and `npm run build:works` (static demo export) is green.

@@ -13,6 +13,7 @@ import { CheckFat, Drop, Trophy } from "@phosphor-icons/react";
 import { Topbar } from "@/components/shell/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Markdown } from "@/components/ui/markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -266,6 +267,17 @@ export function CompeteView() {
                               {c.solves} solve{c.solves === 1 ? "" : "s"}
                             </span>
                           </div>
+                          {c.description && (
+                            <details className="group mt-3 text-[13px]">
+                              <summary className="cursor-pointer text-accent underline-offset-4 hover:underline">
+                                Read the challenge
+                              </summary>
+                              <div className="mt-2 overflow-x-auto">
+                                <Markdown source={c.description} />
+                              </div>
+                              {c.nice && <p className="mt-3 text-xs text-muted">NICE Framework: {c.nice}</p>}
+                            </details>
+                          )}
                           <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                             <Drop size={12} weight="fill" className="text-expired" />
                             {c.first_blood ? (

@@ -53,6 +53,8 @@ def create_challenge(
         title=body.title,
         category=body.category,
         points=body.points,
+        description=body.description,
+        nice=body.nice.strip(),
         flag_hash=sha256_hex(body.flag.strip()),
         palestras_award=body.palestras_award,
         created_by=principal.user_id,

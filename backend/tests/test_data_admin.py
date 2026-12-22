@@ -163,3 +163,4 @@ def test_a_new_tenant_gets_its_network(client, admin):
     key = f"{URL}/tenants/{tenant['id']}"
     assert client.patch(key, json={"values": {"vlan_id": 5}}, headers=admin).status_code == 422
     assert client.patch(key, json={"values": {"instance_quota": 9}}, headers=admin).json()["instance_quota"] == 9
+    client.patch(key, json={"values": {"archived": True}}, headers=admin)  # one active tenant is what other tests expect

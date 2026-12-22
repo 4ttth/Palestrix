@@ -626,6 +626,9 @@ class Challenge(Base):
     title: Mapped[str] = mapped_column(String(256))
     category: Mapped[str] = mapped_column(String(32))
     points: Mapped[int] = mapped_column(Integer, default=100)
+    description: Mapped[str] = mapped_column(Text, default="")  # Markdown
+    # NICE Framework work role and statements the task practises.
+    nice: Mapped[str] = mapped_column(String(256), default="")
     flag_hash: Mapped[str] = mapped_column(String(64))  # sha256 hex of exact flag
     palestras_award: Mapped[int] = mapped_column(Integer, default=0)
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))

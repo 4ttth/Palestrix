@@ -9,7 +9,7 @@
  */
 
 import { useState } from "react";
-import { CheckCircle, XCircle } from "@phosphor-icons/react";
+import { CheckCircle, DownloadSimple, XCircle } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +80,26 @@ function GradeCell({
   );
 }
 
+/** Spreadsheet programs run a cell that starts with = + - or @ as a formula,
+ * and names are typed by students. */
+function cell(value: unknown): string {
+  const text = String(value ?? "");
+  return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+}
+
+function download(course: CourseOut, assignment: AssignmentOut, rows: GradebookRowOut[]) {
+  const lines = [
+    ["Handle", "Name", "Assignment", "Status", "Grade", "Automated check (%)", "Submitted"],
+    ...rows.map((r) => [r.handle, r.name, assignment.title, r.status, r.grade, r.auto?.total_percent, r.submitted_at]),
+  ].map((r) => r.map(cell).join(","));
+  const link = document.createElement("a");
+  // The byte-order mark tells Excel the file is UTF-8.
+  link.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }));
+  link.download = `${course.code} ${assignment.title}.csv`.replace(/[^\w. -]+/g, "_");
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 export function Gradebook({
   course,
   assignments,
@@ -122,6 +142,14 @@ export function Gradebook({
         </select>
       </div>
       <div className="p-5">
+        {selected && (rows.data?.length ?? 0) > 0 && (
+          <div className="mb-3 flex justify-end">
+            <Button size="sm" variant="outline" onClick={() => download(course, selected, rows.data!)}>
+              <DownloadSimple size={14} aria-hidden />
+              Download grades (CSV)
+            </Button>
+          </div>
+        )}
         {rows.loading && <Loading label="loading submissions" />}
         {rows.error && <LoadFailed error={rows.error} retry={rows.refetch} />}
         {rows.data && rows.data.length === 0 && (
