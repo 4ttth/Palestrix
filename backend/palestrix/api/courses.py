@@ -8,9 +8,11 @@ from .. import schemas
 from ..db import SessionLocal, get_db
 from ..events import dispatch_pending, emit
 from ..models import (
+    ACTIVE_STATES,
     Assignment,
     Course,
     Enrollment,
+    Instance,
     LabTemplate,
     Role,
     Submission,
@@ -197,6 +199,56 @@ def roster(
         )
         for enrollment, user in rows
     ]
+
+
+@router.post("/{course_id}/launch", response_model=list[schemas.ClassLaunchRowOut])
+def launch_for_class(
+    course_id: str,
+    body: schemas.ClassLaunchIn,
+    background: BackgroundTasks,
+    principal: Principal = Depends(require_capability("courses:write")),
+    db: Session = Depends(get_db),
+):
+    """Start a lab for every enrolled student, ahead of an exam or a session,
+    so the rush is over before they arrive. Each lab belongs to its student and
+    counts against their tenant like any other. A student who already has this
+    lab open keeps it; one refusal does not stop the rest."""
+    from .instances import find_template, launch_instance
+
+    course = _course_or_404(db, course_id)
+    _require_course_teacher(principal, course)
+    template = find_template(db, body.template_id)
+    students = db.scalars(
+        select(User).join(Enrollment, Enrollment.user_id == User.id)
+        .where(Enrollment.course_id == course.id).order_by(User.handle)
+    ).all()
+    has_it = set(
+        db.scalars(
+            select(Instance.owner_id).where(
+                Instance.template_id == template.id, Instance.state.in_(ACTIVE_STATES)
+            )
+        )
+    )
+    out = []
+    for student in students:
+        row = {"user_id": student.id, "handle": student.handle}
+        if student.id in has_it:
+            out.append({**row, "outcome": "already_running"})
+            continue
+        try:
+            instance = launch_instance(
+                db, template=template, owner_id=student.id, tenant_id=student.tenant_id, ttl_minutes=body.ttl_minutes
+            )
+        except HTTPException as exc:
+            db.rollback()
+            detail = exc.detail
+            if isinstance(detail, dict):
+                detail = f"{detail.get('quota')} quota reached ({detail.get('used')} of {detail.get('limit')} in use)"
+            out.append({**row, "outcome": "refused", "reason": str(detail)})
+            continue
+        out.append({**row, "outcome": "launched", "instance_id": instance.id})
+    background.add_task(dispatch_pending, SessionLocal())
+    return out
 
 
 @router.post("/{course_id}/enrollments", status_code=201)

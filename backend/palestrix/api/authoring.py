@@ -22,7 +22,7 @@ from ..providers import MissingPrivilege, add_log
 from ..orchestration.queue import enqueue
 from ..rbac import Principal
 from .deps import require_capability
-from .instances import _instance_out, check_tenant_quota, new_instance_id
+from .instances import _instance_out, check_host_memory, check_tenant_quota, new_instance_id
 
 router = APIRouter(prefix="/authoring", tags=["authoring"])
 
@@ -85,6 +85,7 @@ def start_session(
         raise HTTPException(status.HTTP_409_CONFLICT, "tenant is archived; ask an administrator")
     template = base_template(db, principal.user_id, body.access_mode)
     check_tenant_quota(db, tenant, template)
+    check_host_memory(db, vm_provider(), template)
 
     instance = Instance(
         id=new_instance_id(db, "author"),

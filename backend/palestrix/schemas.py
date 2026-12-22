@@ -368,6 +368,22 @@ class InstanceCreateIn(BaseModel):
     ttl_minutes: int | None = Field(default=None, ge=15, le=480)
 
 
+class ClassLaunchIn(BaseModel):
+    template_id: str
+    ttl_minutes: int | None = Field(default=None, ge=15, le=480)
+
+
+class ClassLaunchRowOut(BaseModel):
+    """What happened for one student: ``launched``, ``already_running`` or
+    ``refused`` (with the reason)."""
+
+    user_id: str
+    handle: str
+    outcome: str
+    instance_id: str | None = None
+    reason: str | None = None
+
+
 class InstanceOut(ORMModel):
     id: str
     template_id: str
