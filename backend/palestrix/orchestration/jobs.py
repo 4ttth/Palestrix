@@ -15,7 +15,7 @@ import logging
 from ..config import get_settings
 from ..db import SessionLocal
 from ..events import emit
-from ..models import Instance, InstanceState, LabTemplate, User
+from ..models import Instance, InstanceState, LabTemplate, User, as_utc, utcnow
 from ..providers import add_log, live_logs, provider_for_kind
 from .queue import enqueue, job
 
@@ -71,6 +71,10 @@ def provision_instance(instance_id: str, attempt: int = 1) -> None:
             db.commit()
             return
 
+        if instance.expires_at is not None:
+            # The promised time starts when the lab is usable, not while the
+            # student waits in line and for the machine to boot.
+            instance.expires_at = utcnow() + (as_utc(instance.expires_at) - as_utc(instance.created_at))
         owner = db.get(User, instance.owner_id)
         emit(
             db,

@@ -130,6 +130,16 @@ def live_logs():
         _live.reset(token)
 
 
+def drop_demo_provider() -> list[str]:
+    """Take the placeholder off every kind no real adapter took over. Returns
+    those kinds. Launching one then says there is no provider, instead of
+    handing a student the address of a machine that does not exist."""
+    kinds = [kind for kind, entry in _by_kind.items() if isinstance(entry.provider, DemoProvider)]
+    for kind in kinds:
+        del _by_kind[kind]
+    return kinds
+
+
 def add_log(db: "Session", instance_id: str, msg: str, level: str = "info") -> None:
     from .models import InstanceLog
 
