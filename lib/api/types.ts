@@ -543,6 +543,8 @@ export type GradingSchemeOut = {
   lab_template_id: string;
   kind: "diff" | "winfile";
   status: "draft" | "published";
+  target_percent?: number;
+  source?: "upload" | "authored";
   analysis: {
     differences?: number;
     changes?: { path: string; change: "added" | "modified" | "removed" }[];
@@ -587,6 +589,145 @@ export type GradebookRowOut = {
   handle: string;
   name: string;
   grade: number | null;
+  status?: "draft" | "submitted";
+  provisional?: number | null;
   submitted_at: string;
   auto: GradeCheckOut | null;
 };
+
+// -- assignment pages (roadmap M2/M3) ---------------------------------------------
+
+export type QuestionKind = "text" | "file" | "lab" | "choice";
+
+export interface AttachmentOut {
+  id: string; // "legacy" for an assignment's pre-attachment single file
+  filename: string;
+  size: number;
+  content_type: string;
+  download_path: ApiPathString;
+}
+
+export interface QuestionChoice {
+  id: string;
+  label: string;
+}
+
+export interface QuestionOut {
+  id: string; // "virtual" for a legacy assignment's derived question
+  position: number;
+  kind: QuestionKind;
+  prompt_md: string;
+  weight_percent: number;
+  graded: boolean;
+  lab_template_id: string | null;
+  choices: QuestionChoice[];
+  correct: string[] | null; // teachers only
+}
+
+export interface QuestionIn {
+  id?: string;
+  kind: QuestionKind;
+  prompt_md: string;
+  weight_percent: number;
+  graded: boolean;
+  lab_template_id?: string | null;
+  choices?: QuestionChoice[];
+  correct?: string[];
+}
+
+export interface AnswerOut {
+  question_id: string;
+  text: string | null;
+  filename: string | null;
+  choice_ids: string[] | null;
+  instance_id: string | null;
+  grade_check_id: string | null;
+  awarded_percent: number | null;
+  feedback: string | null;
+  updated_at: string | null;
+}
+
+export interface SubmissionDetailOut {
+  id: string;
+  user_id: string;
+  status: "draft" | "submitted";
+  grade: number | null;
+  provisional: number | null;
+  submitted_at: string;
+  turned_in_at: string | null;
+  answers: AnswerOut[];
+}
+
+export interface AssignmentPageOut {
+  assignment: AssignmentOut;
+  body_md: string;
+  attachments: AttachmentOut[];
+  questions: QuestionOut[];
+  submission: SubmissionDetailOut | null;
+  labs: Record<string, InstanceOut | null>;
+}
+
+/** A path the API hands back for the client to fetch (download links). */
+export type ApiPathString = `/api/v1/${string}`;
+
+export type DeadlineState = "not_started" | "draft" | "submitted" | "graded";
+
+export interface DeadlineOut {
+  assignment_id: string;
+  course_id: string;
+  course_code: string;
+  course_title: string;
+  title: string;
+  kind: string;
+  due_at: string | null;
+  status: string;
+  state: DeadlineState;
+  grade: number | null;
+}
+
+// -- lab authoring (roadmap M6-M9) -----------------------------------------------
+
+export type AuthoringState = "provisioning" | "active" | "idle_stopped" | "saving" | "saved" | "failed";
+
+export interface AuthoringSessionOut {
+  id: string;
+  owner_id: string;
+  title: string;
+  base_template: string;
+  state: AuthoringState;
+  instance: InstanceOut | null;
+  idle_snapshot: string | null;
+  has_unsolved: boolean;
+  has_solved: boolean;
+  lab_template_id: string | null;
+  scheme_id: string | null;
+  last_active_at: string;
+  created_at: string;
+}
+
+export type AuthoringCandidate =
+  | { id: string; kind: "file"; change: "added" | "changed" | "deleted"; path: string; sha256: string | null; size: number }
+  | { id: string; kind: "command"; argv: string[]; first_serial?: number | null };
+
+export interface CandidateContentOut {
+  id: string;
+  kind: "file" | "command";
+  path?: string;
+  change?: string;
+  size?: number | null;
+  sha256?: string | null;
+  text?: string | null;
+  binary?: boolean;
+  note?: string;
+  argv?: string[];
+}
+
+export interface AuthoringSaveIn {
+  title: string;
+  name: string;
+  selected: { candidate_id: string; weight_percent: number; argv?: string[]; match?: "subset" | "exact" }[];
+  cpu: number;
+  ram_gb: number;
+  ttl_minutes_default: number;
+  ttl_minutes_max: number;
+}

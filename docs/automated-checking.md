@@ -196,6 +196,41 @@ Startup migrations (`migrations.py`) add the new tables and the
 `LabTemplateOut.owner_id` column automatically; the model tables are created
 by `Base.metadata.create_all` on first boot.
 
+## Authored labs and command checks
+
+A teacher can build a VM lab **by doing it** (`/labs/author`, roadmap
+M5-M9): an authoring session clones the `debian12-author` image, the teacher
+captures it unsolved, solves it, captures it solved, and ticks which of the
+changed files and commands they ran count, with a percentage each. **Save**
+clones the unsolved snapshot, seals it (`palestrix-seal` wipes the audit log
+and shell histories and removes the student's sudo), turns it into a VM
+template in the `8100-8999` range, and creates:
+
+- an `audited` lab template, and
+- a draft scheme with `source = "authored"` whose **`target_percent`** is the
+  sum of the chosen weights (at most 100). Publishing requires the items to
+  total exactly `target_percent` (uploaded schemes keep `target_percent = 100`,
+  so nothing changes for them). The rest of 100 is for quiz questions on the
+  same assignment, and the assignment's lab question must weigh exactly
+  `target_percent`. The checker's `total_percent` is out of `target_percent`;
+  the lab answer's award is `total * weight // target`.
+
+File items are ordinary diff checks. **Command items** are new:
+`checks = {"command": {"argv": [...], "match": "subset" | "exact"}}`, checked
+against every program the student ran, read once per check from the VM's
+`auditd` log through the guest agent (`ausearch -k palestrix -i`). A command
+passes when the program basename matches and, in subset mode, every other
+expected token appears in order (extra flags allowed): `ping -c1 10.0.0.1`
+satisfies `ping 10.0.0.1`. Exact mode compares the whole argv.
+
+**The no-root rule.** A command item trusts the student VM's audit log, which a
+student with root could forge or wipe. Publishing a scheme with command items
+is refused (422) unless its template is `audited` (auditd installed, no
+student sudo). Labs that genuinely need student root should use file checks.
+A provider that cannot read the audit log (the Docker adapter, for example)
+fails command items closed, `passed: false, error: "unavailable"`, while
+file items still grade.
+
 ## Endpoint summary
 
 ```
@@ -203,7 +238,7 @@ POST   /api/v1/grading/schemes                       create (diff|winfile)
 GET    /api/v1/grading/schemes[?lab_template_id=]     list your schemes
 GET    /api/v1/grading/schemes/{id}                   one scheme + rubric
 PATCH  /api/v1/grading/schemes/{id}/weights           set weights (draft only)
-POST   /api/v1/grading/schemes/{id}/publish           lock; requires tally=100
+POST   /api/v1/grading/schemes/{id}/publish           lock; requires tally = target_percent
 POST   /api/v1/grading/schemes/{id}/regenerate        re-randomize win files
 GET    /api/v1/grading/schemes/{id}/winfiles/{item}   download a win script
 DELETE /api/v1/grading/schemes/{id}                   discard a draft
@@ -212,4 +247,15 @@ POST   /api/v1/instances/{id}/grade                   student hand-in (re-runnab
 GET    /api/v1/instances/{id}/grading                 student-safe rubric + result
 
 GET    /api/v1/courses/{c}/assignments/{a}/submissions  teacher gradebook
+
+POST   /api/v1/authoring/sessions                     start an authoring VM
+GET    /api/v1/authoring/sessions[/{id}]              list / one session
+POST   /api/v1/authoring/sessions/{id}/heartbeat      keep it from idling
+POST   /api/v1/authoring/sessions/{id}/resume         restart after idle / reopen after save
+POST   /api/v1/authoring/sessions/{id}/capture/unsolved
+POST   /api/v1/authoring/sessions/{id}/capture/solved
+POST   /api/v1/authoring/sessions/{id}/reset-to-unsolved
+GET    /api/v1/authoring/sessions/{id}/candidates[/{cid}/content]
+POST   /api/v1/authoring/sessions/{id}/save           build template + draft scheme (queued)
+DELETE /api/v1/authoring/sessions/{id}                destroy the authoring VM
 ```

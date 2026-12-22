@@ -6,10 +6,16 @@ One interface, two backends:
   docs/usecase-a-baremetal.md and usecase-b-cloud-aws.md).
 
 Buckets are fixed: isos, lab-archives, writeups, sandbox-samples,
-sandbox-reports, backups. The sandbox module is scoped to its own two
+sandbox-reports, backups, course-files. The sandbox module is scoped to its own two
 buckets only (docs/sandbox-security.md §What the sandbox module never gets).
+
+Reads that reach a browser go through open(), a stream: get() returns the whole
+object as bytes and is only for small, server-side reads (archives a worker
+unpacks, sealed reports). A 200 MB course file read with get() would hold 200 MB
+per request per worker.
 """
 
+import io
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -25,6 +31,7 @@ BUCKETS = (
     "sandbox-samples",
     "sandbox-reports",
     "backups",
+    "course-files",
 )
 
 
@@ -40,6 +47,16 @@ class Storage(Protocol):
     def get(self, bucket: str, key: str) -> bytes: ...
     def exists(self, bucket: str, key: str) -> bool: ...
     def list(self, bucket: str) -> list[StoredObject]: ...
+    def open(self, bucket: str, key: str) -> BinaryIO:
+        """A readable stream of the object; the caller closes it.
+        Raises FileNotFoundError when the object does not exist."""
+        ...
+    def stat(self, bucket: str, key: str) -> StoredObject:
+        """Size and modification time. Raises FileNotFoundError when missing."""
+        ...
+    def delete(self, bucket: str, key: str) -> None:
+        """Remove the object; a missing object is not an error."""
+        ...
 
 
 class LocalStorage:
@@ -70,6 +87,20 @@ class LocalStorage:
 
     def exists(self, bucket: str, key: str) -> bool:
         return self._path(bucket, key).exists()
+
+    def open(self, bucket: str, key: str) -> BinaryIO:
+        return open(self._path(bucket, key), "rb")
+
+    def stat(self, bucket: str, key: str) -> StoredObject:
+        st = self._path(bucket, key).stat()  # FileNotFoundError if missing
+        return StoredObject(
+            key=key,
+            size=st.st_size,
+            last_modified=datetime.fromtimestamp(st.st_mtime, tz=timezone.utc),
+        )
+
+    def delete(self, bucket: str, key: str) -> None:
+        self._path(bucket, key).unlink(missing_ok=True)
 
     def list(self, bucket: str) -> list[StoredObject]:
         root = self._path(bucket, "")
@@ -126,6 +157,31 @@ class MinioStorage:
         except S3Error:
             return False
 
+    def open(self, bucket: str, key: str) -> BinaryIO:
+        from minio.error import S3Error
+
+        try:
+            resp = self.client.get_object(bucket, key)
+        except S3Error as exc:
+            if exc.code in ("NoSuchKey", "NoSuchObject"):
+                raise FileNotFoundError(f"{bucket}/{key}") from exc
+            raise
+        return _MinioStream(resp)
+
+    def stat(self, bucket: str, key: str) -> StoredObject:
+        from minio.error import S3Error
+
+        try:
+            st = self.client.stat_object(bucket, key)
+        except S3Error as exc:
+            if exc.code in ("NoSuchKey", "NoSuchObject"):
+                raise FileNotFoundError(f"{bucket}/{key}") from exc
+            raise
+        return StoredObject(key=key, size=st.size or 0, last_modified=st.last_modified)
+
+    def delete(self, bucket: str, key: str) -> None:
+        self.client.remove_object(bucket, key)  # S3 delete is idempotent
+
     def list(self, bucket: str) -> list[StoredObject]:
         return [
             StoredObject(
@@ -135,6 +191,31 @@ class MinioStorage:
             )
             for obj in self.client.list_objects(bucket, recursive=True)
         ]
+
+
+class _MinioStream(io.RawIOBase):
+    """A MinIO GET response as a file object. Closing it returns the HTTP
+    connection to the pool, which a bare urllib3 response does not do."""
+
+    def __init__(self, resp) -> None:
+        self._resp = resp
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buf) -> int:
+        data = self._resp.read(len(buf))
+        n = len(data)
+        buf[:n] = data
+        return n
+
+    def close(self) -> None:
+        if not self.closed:
+            try:
+                self._resp.close()
+                self._resp.release_conn()
+            finally:
+                super().close()
 
 
 @lru_cache

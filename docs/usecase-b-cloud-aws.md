@@ -117,7 +117,8 @@ Two cooperating mechanisms (belt and suspenders):
 ## Storage
 
 - Object storage / **S3** buckets: `palestrix-isos`, `palestrix-archives`,
-  `palestrix-writeups`, `palestrix-sandbox-reports`, `palestrix-backups`.
+  `palestrix-writeups`, `palestrix-sandbox-reports`, `palestrix-backups`,
+  `palestrix-course-files` (assignment attachments and file answers).
   Lifecycle rules: expire sandbox reports at 90 days, backups at 30 days.
 - Database / **RDS PostgreSQL**: Multi-AZ for production, automated
   snapshots, 7-day PITR window.

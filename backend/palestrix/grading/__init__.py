@@ -265,12 +265,34 @@ def _read_hashes(
 
 
 def _item_paths(item: RubricItem) -> list[str]:
+    if "command" in item.checks:
+        return []  # command items read the audit log, not files
     if "marker" in item.checks:
         return [item.checks["marker"]]
     return [f["path"] for f in item.checks.get("files", [])]
 
 
-def _item_passed(item: RubricItem, observed: dict[str, str | None]) -> bool:
+def _read_commands(db: "Session", instance: Instance, template: LabTemplate) -> list[list[str]] | None:
+    """Every argv the student ran (roadmap D2/M7), or None when this provider
+    cannot say, in which case command items fail closed as "unavailable"."""
+    provider = provider_for_kind(template.kind)
+    read = getattr(provider, "read_commands", None) if provider else None
+    if not callable(read):
+        return None
+    try:
+        return [e.get("argv") or [] for e in read(db, instance)]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("command probe failed for %s: %s", instance.id, exc)
+        return None
+
+
+def _item_passed(
+    item: RubricItem, observed: dict[str, str | None], commands: list[list[str]] | None = None
+) -> bool:
+    if "command" in item.checks:
+        from .authoring import command_matches
+
+        return any(command_matches(item.checks["command"], argv) for argv in (commands or []))
     if "marker" in item.checks:
         return observed.get(item.checks["marker"]) == item.checks["token_sha256"]
     files = item.checks.get("files", [])
@@ -298,20 +320,22 @@ def run_checks(
         .order_by(RubricItem.position)
     ).all()
     paths = sorted({p for item in items for p in _item_paths(item)})
-    observed = _read_hashes(db, instance, template, paths)
+    observed = _read_hashes(db, instance, template, paths) if paths else {}
+    commands = (
+        _read_commands(db, instance, template)
+        if any("command" in item.checks for item in items)
+        else []
+    )
 
     breakdown, total = [], 0
     for item in items:
-        passed = _item_passed(item, observed)
-        total += item.weight_percent if passed else 0
-        breakdown.append(
-            {
-                "key": item.key,
-                "title": item.title,
-                "weight_percent": item.weight_percent,
-                "passed": passed,
-            }
-        )
+        row = {"key": item.key, "title": item.title, "weight_percent": item.weight_percent}
+        if "command" in item.checks and commands is None:
+            row.update(passed=False, error="unavailable")
+        else:
+            row["passed"] = _item_passed(item, observed, commands)
+        total += item.weight_percent if row["passed"] else 0
+        breakdown.append(row)
     check = GradeCheck(
         scheme_id=scheme.id,
         instance_id=instance.id,
@@ -325,8 +349,8 @@ def run_checks(
     add_log(
         db,
         instance.id,
-        f"autograde ({trigger}): {total}/100 — {done} of {len(breakdown)} objectives",
-        level="ok" if total == 100 else "warn",
+        f"autograde ({trigger}): {total}/{scheme.target_percent or 100} — {done} of {len(breakdown)} objectives",
+        level="ok" if total == (scheme.target_percent or 100) else "warn",
     )
     return check
 
@@ -338,53 +362,86 @@ def write_back(
     scheme: GradingScheme,
     check: GradeCheck,
 ) -> bool:
-    """Post the automated grade into every lab assignment for this template
-    in a course the student is enrolled in. Returns True when at least one
-    submission was written (the caller then dispatches events/passbacks)."""
-    from ..integrations.passback import queue_grade_passbacks
+    """Post the automated grade into every assignment in the student's courses
+    with a lab question bound to this template (a legacy ``kind="lab"``
+    assignment counts through its virtual question). The award lands on the
+    lab question's answer and the submission total is recomputed from the
+    answers. Returns True when at least one submission was written (the
+    caller then dispatches events/passbacks)."""
+    from ..courses_grading import (
+        lab_award,
+        materialize_questions,
+        post_grade,
+        real_questions,
+        recompute,
+    )
+    from ..models import AssignmentQuestion, SubmissionAnswer, utcnow
 
-    assignments = db.scalars(
+    bound = select(AssignmentQuestion.assignment_id).where(
+        AssignmentQuestion.kind == "lab",
+        AssignmentQuestion.lab_template_id == template.id,
+    )
+    candidates = db.scalars(
         select(Assignment)
         .join(Enrollment, Enrollment.course_id == Assignment.course_id)
         .where(
-            Assignment.lab_template_id == template.id,
-            Assignment.kind == "lab",
             Enrollment.user_id == instance.owner_id,
+            (Assignment.id.in_(bound))
+            | ((Assignment.lab_template_id == template.id) & (Assignment.kind == "lab")),
         )
     ).all()
-    student = db.get(User, instance.owner_id)
     wrote = False
-    for assignment in assignments:
+    for assignment in candidates:
+        existing = real_questions(db, assignment)
+        if existing and not any(
+            q.kind == "lab" and q.lab_template_id == template.id for q in existing
+        ):
+            continue  # the teacher re-bound its questions; the legacy column is stale
+        questions = materialize_questions(db, assignment)
+        labs = [q for q in questions if q.kind == "lab" and q.lab_template_id == template.id]
+        if not labs:
+            continue
         submission = db.scalar(
             select(Submission).where(
                 Submission.assignment_id == assignment.id,
                 Submission.user_id == instance.owner_id,
             )
         )
+        others_graded = any(q.graded for q in questions if q not in labs)
         if submission is None:
             submission = Submission(
-                assignment_id=assignment.id, user_id=instance.owner_id
+                assignment_id=assignment.id,
+                user_id=instance.owner_id,
+                status="draft" if others_graded else "submitted",
+                turned_in_at=None if others_graded else utcnow(),
             )
             db.add(submission)
             db.flush()
-        submission.grade = check.total_percent
+        elif submission.status == "draft" and not others_graded:
+            # A lab-only assignment is turned in by finishing the lab.
+            submission.status = "submitted"
+            submission.turned_in_at = utcnow()
+        for q in labs:
+            answer = db.scalar(
+                select(SubmissionAnswer).where(
+                    SubmissionAnswer.submission_id == submission.id,
+                    SubmissionAnswer.question_id == q.id,
+                )
+            )
+            if answer is None:
+                answer = SubmissionAnswer(submission_id=submission.id, question_id=q.id)
+                db.add(answer)
+            answer.awarded_percent = lab_award(check, scheme, q) if q.graded else None
+            answer.instance_id = instance.id
+            answer.grade_check_id = check.id
+        db.flush()
+        recompute(db, assignment, submission)
         submission.graded_by = scheme.created_by
         if check.submission_id is None:
             check.submission_id = submission.id
-        course = db.get(Course, assignment.course_id)
-        emit(
-            db,
-            "grade.posted",
-            {
-                "submission_id": submission.id,
-                "assignment_id": assignment.id,
-                "course_id": assignment.course_id,
-                "student": student.handle if student else instance.owner_id,
-                "grade": check.total_percent,
-                "source": "autograde",
-            },
-        )
-        queue_grade_passbacks(db, course, assignment, submission)
+        if submission.grade is not None:
+            course = db.get(Course, assignment.course_id)
+            post_grade(db, course, assignment, submission, source="autograde")
         wrote = True
     emit(
         db,

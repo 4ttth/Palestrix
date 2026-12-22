@@ -18,6 +18,7 @@ import { Progress } from "@/components/ui/progress";
 import { Avatar } from "@/components/ui/avatar";
 import { Countdown } from "@/components/lab/Countdown";
 import { TtlRing } from "@/components/lab/TtlRing";
+import { DeadlinesPanel } from "@/components/course/deadlines-panel";
 import { PluginSlot } from "@/components/plugins/PluginSlot";
 import { Empty, LoadFailed, Loading } from "@/components/ui/async";
 import { useToast } from "@/components/ui/toast";
@@ -184,7 +185,8 @@ export function DashboardView() {
         {instances.error && (
           <LoadFailed error={instances.error} retry={instances.refetch} />
         )}
-        {instances.data && !active && <LaunchPanel />}
+        {/* Students launch labs from the Academy and the assignment page; their dashboard shows what is due. */}
+        {user.role !== "student" && instances.data && !active && <LaunchPanel />}
         {active && (
           <Card className="relative overflow-hidden">
             {/* faint range grid behind the strip: the lab is a machine on the class network */}
@@ -226,6 +228,8 @@ export function DashboardView() {
             </CardContent>
           </Card>
         )}
+
+        {user.role === "student" && <DeadlinesPanel />}
 
         <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
           <div className="min-w-0 space-y-6">

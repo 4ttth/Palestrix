@@ -45,6 +45,8 @@ def reap_expired(db: Session, *, now: datetime | None = None) -> list[str]:
     for instance in candidates:
         if instance.expires_at is None or as_utc(instance.expires_at) > now:
             continue
+        if (instance.purpose or "lab") == "authoring":
+            continue  # a teacher's work in progress is never reaped, TTL or not
         add_log(db, instance.id, "reaper: TTL hit, stopping and destroying", level="warn")
         # Auto-graded labs: time up is a hand-in. Grade while the box still
         # exists; a checker failure never blocks the reap (autograde_if_due
@@ -104,6 +106,9 @@ class ReaperThread(threading.Thread):
             db = SessionLocal()
             try:
                 reaped = reap_expired(db)
+                from ..authoring import idle_authoring
+
+                idle_authoring(db)
                 reconcile(db)
                 dispatch_due_passbacks(db)
                 if reaped:

@@ -152,6 +152,16 @@ export const api = {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   },
+  put<T>(path: ApiPath, body?: unknown): Promise<T> {
+    return request<T>(path, {
+      method: "PUT",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  },
+  /** multipart/form-data PUT (a file answer replacing an earlier one). */
+  putForm<T>(path: ApiPath, form: FormData): Promise<T> {
+    return request<T>(path, { method: "PUT", body: form });
+  },
   /** multipart/form-data POST (uploads, /labs/templates publishing). */
   postForm<T>(path: ApiPath, form: FormData): Promise<T> {
     return request<T>(path, { method: "POST", body: form });

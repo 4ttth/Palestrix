@@ -11,6 +11,7 @@ import {
   Bug,
   UsersThree,
   Flag,
+  Flask,
   HardDrives,
   IdentificationCard,
   PuzzlePiece,
@@ -96,10 +97,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       : []),
   ];
 
+  // Lab authoring needs courses:write (teacher, superadmin).
+  const canAuthor = user.role === "teacher" || user.role === "superadmin";
   const range: NavItem[] = [
     { href: "/sandbox", label: "Sandbox", icon: Bug },
     { href: "/community", label: "Community", icon: UsersThree },
     { href: "/compete", label: "Compete", icon: Flag },
+    ...(canAuthor ? [{ href: "/labs/author", label: "Lab authoring", icon: Flask }] : []),
   ];
 
   const account: NavItem[] = [

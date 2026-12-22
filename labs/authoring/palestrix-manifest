@@ -1,0 +1,27 @@
+#!/bin/bash
+# palestrix-manifest: print "sha256  size  path" for every regular file on the
+# root filesystem, skipping the shared noise list. The authoring backend runs
+# this through the QEMU guest agent at each capture and diffs two manifests
+# (docs/roadmap-authoring-and-courses.md, decision D1).
+#
+# Installed by the debian12-author recipe (docs/lab-vm-templates.md) at
+# /usr/local/sbin/palestrix-manifest, with the noise list at
+# /usr/local/share/palestrix/noise-paths.txt. Paths containing a newline are
+# skipped: they cannot be represented in this line format.
+set -euo pipefail
+NOISE=/usr/local/share/palestrix/noise-paths.txt
+
+prune=()
+while IFS= read -r pattern; do
+  [[ -z "$pattern" || "$pattern" == \#* ]] && continue
+  prune+=(-path "$pattern" -o)
+done < "$NOISE"
+prune+=(-false)
+
+find / -xdev \( "${prune[@]}" \) -prune -o -type f -print0 2>/dev/null |
+while IFS= read -r -d '' f; do
+  [[ "$f" == *$'\n'* ]] && continue
+  size=$(stat -c %s -- "$f" 2>/dev/null) || continue
+  hash=$(sha256sum -- "$f" 2>/dev/null | cut -d' ' -f1) || continue
+  printf '%s  %s  %s\n' "$hash" "$size" "$f"
+done

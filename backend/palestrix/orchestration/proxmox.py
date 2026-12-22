@@ -18,6 +18,7 @@ a MockTransport.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from urllib.parse import quote, urlparse
 
@@ -29,6 +30,53 @@ from ..providers import add_log
 from ..tls import client_verify
 
 logger = logging.getLogger("palestrix.proxmox")
+
+
+# A guest command's stdout+stderr beyond this is refused, not parsed (roadmap M5).
+AGENT_OUTPUT_CAP = 8 * 1024 * 1024
+
+_AUDIT_MSG = re.compile(r"msg=audit\(([^)]*):(\d+)\)")
+
+
+def parse_ausearch(text: str) -> list[dict]:
+    """Parse ``ausearch -i`` output into execve events.
+
+    Records are separated by ``----`` lines; each execve record has a SYSCALL
+    line (carrying ``auid``) and an EXECVE line (``argc=N a0=... a1=...``).
+    Interpreted output quotes an argument that contains spaces, so the field
+    list is split shell-style. Returns ``{serial, time, auid, argv}`` per event
+    in log order; a pipeline ``cat x | grep y`` is two events. Records without
+    an EXECVE line (PROCTITLE-only, CONFIG_CHANGE) are skipped."""
+    events = []
+    for record in re.split(r"(?m)^-{4,}\s*$", text):
+        execve = next((ln for ln in record.splitlines() if ln.startswith("type=EXECVE")), None)
+        if execve is None:
+            continue
+        m = _AUDIT_MSG.search(execve)
+        if not m:
+            continue
+        fields = _audit_fields(execve.split(" : ", 1)[1] if " : " in execve else "")
+        argc = int(fields.get("argc", "0") or 0)
+        argv = [fields.get(f"a{i}", "") for i in range(argc)]
+        syscall = next((ln for ln in record.splitlines() if ln.startswith("type=SYSCALL")), "")
+        auid = _audit_fields(syscall.split(" : ", 1)[1] if " : " in syscall else "").get("auid", "")
+        events.append({"serial": int(m.group(2)), "time": m.group(1), "auid": auid, "argv": argv})
+    return events
+
+
+def _audit_fields(text: str) -> dict[str, str]:
+    import shlex
+
+    try:
+        tokens = shlex.split(text, posix=True)
+    except ValueError:  # an unbalanced quote: fall back to whitespace
+        tokens = text.split()
+    out: dict[str, str] = {}
+    for tok in tokens:
+        key, sep, value = tok.partition("=")
+        if sep:
+            out[key] = value
+    return out
 
 
 class ProxmoxError(RuntimeError):
@@ -277,8 +325,7 @@ class ProxmoxProvider:
                 f"{template.ram_gb or 'template'} GB RAM",
             )
 
-        upid = self._post(f"/nodes/{self._node}/qemu/{vmid}/status/start")
-        self._wait_task(upid)
+        self.start(vmid)
         add_log(db, instance.id, "vm: started, waiting for guest agent heartbeat")
 
         instance.node = self._node
@@ -346,6 +393,109 @@ class ProxmoxProvider:
         self._remove_vmid(int(vm["vmid"]))
         add_log(db, instance.id, "vm: stopped and destroyed", level="warn")
 
+    # -- authoring calls (roadmap M5) ----------------------------------------------
+
+    def vmid_for(self, instance) -> int:
+        """The Proxmox VMID behind an instance (clones are named by instance id)."""
+        vm = self._vm_by_name(instance.id)
+        if vm is None:
+            raise ProxmoxError(f"no VM named {instance.id} on {self._node}")
+        return int(vm["vmid"])
+
+    def start(self, vmid: int) -> None:
+        upid = self._post(f"/nodes/{self._node}/qemu/{vmid}/status/start")
+        self._wait_task(upid)
+
+    def snapshot(self, vmid: int, name: str, description: str = "") -> None:
+        """Disk-only snapshot (no RAM state): fast, and all authoring needs."""
+        data = {"snapname": name, "vmstate": 0}
+        if description:
+            data["description"] = description
+        self._wait_task(self._post(f"/nodes/{self._node}/qemu/{vmid}/snapshot", **data))
+
+    def rollback(self, vmid: int, name: str) -> None:
+        self._wait_task(
+            self._post(f"/nodes/{self._node}/qemu/{vmid}/snapshot/{quote(name, safe='')}/rollback")
+        )
+
+    def delete_snapshot(self, vmid: int, name: str) -> None:
+        self._wait_task(
+            self._delete(f"/nodes/{self._node}/qemu/{vmid}/snapshot/{quote(name, safe='')}")
+        )
+
+    def clone_from_snapshot(self, src_vmid: int, snapname: str, newid: int, name: str) -> None:
+        """A full (independent) clone of the VM as it was at ``snapname``."""
+        self._wait_task(
+            self._post(
+                f"/nodes/{self._node}/qemu/{src_vmid}/clone",
+                newid=newid, name=name, full=1, snapname=snapname,
+            )
+        )
+
+    def convert_to_template(self, vmid: int) -> None:
+        result = self._post(f"/nodes/{self._node}/qemu/{vmid}/template")
+        if isinstance(result, str) and result.startswith("UPID:"):
+            self._wait_task(result)  # PVE 7+ runs the conversion as a task
+
+    def agent_exec(self, vmid: int, argv: list[str], timeout: float = 60.0) -> tuple[int, str, str]:
+        """Run a command in the guest through the QEMU agent and wait for it.
+
+        Returns (exit code, stdout, stderr). Needs ``VM.GuestAgent.Unrestricted``
+        on PVE 9 (``VM.Monitor`` on PVE 8). Truncated or oversized output is an
+        error rather than a silently partial result: callers parse it."""
+        started = self._post(f"/nodes/{self._node}/qemu/{vmid}/agent/exec", command=list(argv)) or {}
+        pid = started.get("pid")
+        if pid is None:
+            raise ProxmoxError(f"agent exec of {argv[0]!r} returned no pid")
+        deadline = time.monotonic() + timeout
+        path = f"/nodes/{self._node}/qemu/{vmid}/agent/exec-status?pid={pid}"
+        while True:
+            status = self._get(path) or {}
+            if status.get("exited"):
+                break
+            if time.monotonic() > deadline:
+                raise ProxmoxError(f"agent exec of {argv[0]!r} timed out after {timeout:.0f}s")
+            time.sleep(self._poll)
+        if status.get("out-truncated") or status.get("err-truncated"):
+            raise ProxmoxError(f"agent exec of {argv[0]!r}: output truncated by the guest agent")
+        out, err = status.get("out-data") or "", status.get("err-data") or ""
+        if len(out) + len(err) > AGENT_OUTPUT_CAP:
+            raise ProxmoxError(f"agent exec of {argv[0]!r}: output over {AGENT_OUTPUT_CAP // (1024 * 1024)} MB")
+        return int(status.get("exitcode", 0)), out, err
+
+    def shutdown(self, vmid: int) -> None:
+        """Graceful guest shutdown (ACPI), waited for."""
+        self._wait_task(self._post(f"/nodes/{self._node}/qemu/{vmid}/status/shutdown"))
+
+    def free_vmid(self, lo: int, hi: int) -> int:
+        """The lowest unused VMID in ``[lo, hi]`` across the cluster."""
+        used = {int(r["vmid"]) for r in (self._get("/cluster/resources?type=vm") or []) if "vmid" in r}
+        for vmid in range(lo, hi + 1):
+            if vmid not in used:
+                return vmid
+        raise ProxmoxError(f"no free VMID left in {lo}-{hi}")
+
+    def file_read(self, vmid: int, path: str) -> dict:
+        """A guest file's content through the agent (``agent/file-read``, which
+        returns at most 16 MiB and says when it truncated)."""
+        data = self._get(f"/nodes/{self._node}/qemu/{vmid}/agent/file-read?file={quote(path, safe='')}") or {}
+        return {"content": data.get("content"), "truncated": bool(data.get("truncated"))}
+
+    def read_commands(self, db, instance) -> list[dict]:
+        """Every command a logged-in human ran in the guest, from auditd
+        (roadmap D2): the authoring template and audited student templates
+        carry an execve rule keyed ``palestrix``. ``ausearch`` exits 1 with
+        "<no matches>" when nothing has run yet, which is an empty list."""
+        vm = self._vm_by_name(instance.id)
+        if vm is None:
+            raise ProxmoxError("vm not found for command probe")
+        code, out, err = self.agent_exec(int(vm["vmid"]), ["ausearch", "-k", "palestrix", "-i"], timeout=120)
+        if code != 0 and "no matches" in (out + err).lower():
+            return []
+        if code != 0:
+            raise ProxmoxError(f"ausearch failed ({code}): {(err or out)[:200]}")
+        return parse_ausearch(out)
+
     def check(self) -> str:
         """Connectivity self-test for the admin console: round-trips the API
         with the configured token and node — the exact auth the provisioner
@@ -365,10 +515,35 @@ class ProxmoxProvider:
         except ProxmoxError as exc:
             raise ProxmoxError(f"as {ident}: {exc}") from exc
         templates = sum(1 for vm in vms if vm.get("template"))
-        return (
+        summary = (
             f"Proxmox VE {version.get('version', '?')} reachable as {ident}; "
             f"node {self._node}: {len(vms)} VMs visible, {templates} templates"
         )
+        missing = self._missing_authoring_privileges()
+        if missing:
+            summary += (
+                "; lab authoring needs " + ", ".join(missing)
+                + " on /vms (see docs/install-usecase-a-baremetal.md)"
+            )
+        return summary
+
+    def _missing_authoring_privileges(self) -> list[str]:
+        """Authoring snapshots VMs and runs commands through the guest agent.
+        Reports the privileges the token lacks; an API that cannot answer the
+        question (older PVE, restricted token) reports nothing rather than a
+        false alarm."""
+        try:
+            perms = self._get("/access/permissions?path=/vms") or {}
+        except ProxmoxError:
+            return []
+        held: set[str] = set()
+        for privs in perms.values():
+            if isinstance(privs, dict):
+                held.update(k for k, v in privs.items() if v)
+        needed = ["VM.Snapshot"]
+        if "VM.GuestAgent.Unrestricted" not in held and "VM.Monitor" not in held:
+            needed.append("VM.GuestAgent.Unrestricted")
+        return [p for p in needed if p not in held]
 
     def upload_iso(self, filename: str, data) -> str:
         """Forward an admin-uploaded ISO to the cluster's ISO storage

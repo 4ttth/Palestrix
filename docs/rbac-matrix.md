@@ -28,6 +28,11 @@ Legend: Y = allowed, O = only own/enrolled resources, - = denied.
 | Grade submissions, view rosters, gradebook | - | O | - | Y |
 | Attach autograding rubrics, publish, weight (own templates) | - | O | - | Y |
 | Download win files for own lab templates | - | O | - | Y |
+| Read an assignment page, answer, turn in (enrolled; archived hidden) | O | - | - | - |
+| Edit assignment pages: content, attachments, questions | - | O | - | Y |
+| Grade individual answers, read a student's answers | - | O | - | Y |
+| See own course deadlines (`/courses/deadlines`) | O | - | - | - |
+| Author VM labs by doing them (`/authoring`, own sessions) | - | O | - | Y |
 | **Community** |
 | Publish writeups, comment, vote | Y | Y | Y | Y |
 | Moderate community content | - | O (own course forums) | Y | Y |

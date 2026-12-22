@@ -12,6 +12,8 @@ from ..rbac import Principal
 from ..storage import get_storage
 from .deps import get_principal, require_capability
 
+AUTHORING_BASE_PREFIX = "authoring-base:"
+
 router = APIRouter(prefix="/labs", tags=["labs"])
 
 
@@ -19,7 +21,8 @@ router = APIRouter(prefix="/labs", tags=["labs"])
 def list_templates(
     principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
-    return db.scalars(select(LabTemplate)).all()
+    # Authoring base images are plumbing for /authoring, not labs to launch.
+    return db.scalars(select(LabTemplate).where(~LabTemplate.slug.startswith(AUTHORING_BASE_PREFIX))).all()
 
 
 @router.get("/vm-templates", response_model=list[schemas.VmTemplateOut])

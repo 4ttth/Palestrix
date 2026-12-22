@@ -1,8 +1,12 @@
 # Roadmap: teacher authoring, courses, and the student dashboard
 
 Design captured 2026-09-25 from a review of the live platform; turned into an
-**execution plan** the same day by reading the code it has to change. Nothing
-here is built yet.
+**execution plan** the same day by reading the code it has to change.
+
+**Status: Built** (M1-M10, 2026-12-22), with owner actions still open: run
+the `debian12-author` recipe against the real cluster, replace the synthetic
+`ausearch` fixture with a real capture, and decide how command items treat
+`sudo` (PLAN.md progress log, M6).
 
 **If you are the model building this:** read §0 first, then work the
 milestones in §4 in order. Each milestone is one reviewable PR-sized unit with
@@ -378,7 +382,7 @@ teacher's tenant like any other (no special case).
 
 Each: files → work → tests → done when. Tick the box when merged.
 
-### [ ] M1 — Storage and course-file plumbing
+### [x] M1 — Storage and course-file plumbing
 
 - `storage.py`: add `course-files` to `BUCKETS`; add `open(bucket, key) ->
   BinaryIO` and `stat(bucket, key) -> StoredObject` and `delete(bucket, key)`
@@ -395,7 +399,7 @@ Each: files → work → tests → done when. Tick the box when merged.
   round-trip; oversize upload → 413 without writing the object.
 - **Done when:** suite green; no route uses `Storage.get()` for course files.
 
-### [ ] M2 — Courses backend: content, attachments, questions, answers
+### [x] M2 — Courses backend: content, attachments, questions, answers
 
 - `models.py`: §3.2 tables and columns.
 - `schemas.py`: `AssignmentPageOut`, `AttachmentOut`, `QuestionIn/Out`
@@ -431,7 +435,7 @@ Each: files → work → tests → done when. Tick the box when merged.
   still passes untouched.
 - **Done when:** whole suite green with zero edits to existing tests.
 
-### [ ] M3 — Courses frontend: the assignment page
+### [x] M3 — Courses frontend: the assignment page
 
 - §3.4 route and components; TipTap per D8 (record the measured bundle delta
   in the PR description).
@@ -446,7 +450,7 @@ Each: files → work → tests → done when. Tick the box when merged.
   launches the lab from the page, turns in; teacher grades the text answer and
   sees the total.
 
-### [ ] M4 — Student dashboard deadlines
+### [x] M4 — Student dashboard deadlines
 
 - `api/courses.py`: `GET /courses/deadlines` (§3.5), `schemas.DeadlineOut`.
 - `app/(app)/dashboard/view.tsx`: for `role === "student"` replace
@@ -461,7 +465,7 @@ Each: files → work → tests → done when. Tick the box when merged.
 - **Done when:** suite green, build green, a student dashboard shows no launch
   panel.
 
-### [ ] M5 — Proxmox provider: the calls authoring needs
+### [x] M5 — Proxmox provider: the calls authoring needs
 
 All in `orchestration/proxmox.py`, each with a `MockTransport` route and a test
 in `test_orchestration.py`:
@@ -489,7 +493,7 @@ in `test_orchestration.py`:
 - **Done when:** every call has a mocked test; `parse_ausearch` tested on the
   fixture including a pipeline and an argument with spaces.
 
-### [ ] M6 — Authoring template and session lifecycle
+### [x] M6 — Authoring template and session lifecycle
 
 - `docs/lab-vm-templates.md`: `debian12-author` recipe (from `debian12-min`
   + `auditd`, the audit rule file `/etc/audit/rules.d/palestrix.rules`,
@@ -522,7 +526,7 @@ in `test_orchestration.py`:
 - **Done when:** suite green; recipe reviewed against the real cluster by the
   owner (flag it in the PR — the model cannot build the golden image).
 
-### [ ] M7 — Capture, diff, candidates, and the command check
+### [x] M7 — Capture, diff, candidates, and the command check
 
 - `api/authoring.py`: `POST /sessions/{id}/capture/unsolved`,
   `POST /sessions/{id}/capture/solved`, `POST /sessions/{id}/reset-to-unsolved`,
@@ -549,7 +553,7 @@ in `test_orchestration.py`:
   and test it).
 - **Done when:** suite green.
 
-### [ ] M8 — Save: template + scheme from the authoring session
+### [x] M8 — Save: template + scheme from the authoring session
 
 - `POST /sessions/{id}/save` body: `{title, slug, selected: [{candidate_id,
   weight_percent, argv?, match?}], cpu, ram_gb, ttl_minutes_default,
@@ -571,7 +575,7 @@ in `test_orchestration.py`:
   weight mismatch → 422; re-save bumps the version.
 - **Done when:** suite green.
 
-### [ ] M9 — Authoring frontend
+### [x] M9 — Authoring frontend
 
 - `app/(app)/labs/author/page.tsx` (list + "new session") and
   `app/(app)/labs/author/[id]/page.tsx` (the session): stepper
@@ -592,7 +596,7 @@ in `test_orchestration.py`:
   cluster documented in the PR (screenshots via the `run` skill if a cluster is
   unavailable, using the demo provider for the non-Proxmox parts).
 
-### [ ] M10 — Docs and ledger
+### [x] M10 — Docs and ledger
 
 - `docs/managing-courses-and-users.md`: assignment pages, questions,
   attachments, deadlines.

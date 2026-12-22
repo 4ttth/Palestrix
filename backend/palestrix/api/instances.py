@@ -57,35 +57,10 @@ def _instance_out(db: Session, instance: Instance) -> schemas.InstanceOut:
     return out
 
 
-@router.post("", response_model=schemas.InstanceOut, status_code=201)
-def launch(
-    body: schemas.InstanceCreateIn,
-    background: BackgroundTasks,
-    principal: Principal = Depends(require_capability("instances:launch")),
-    db: Session = Depends(get_db),
-):
-    template = db.get(LabTemplate, body.template_id) or db.scalar(
-        select(LabTemplate).where(LabTemplate.slug == body.template_id)
-    )
-    if template is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such lab template")
-    provider = provider_for_kind(template.kind)
-    if provider is None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            f"no active provider for kind '{template.kind}' "
-            "(is the owning plugin enabled?)",
-        )
-    if principal.tenant_id is None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "account has no tenant; ask an administrator"
-        )
-    tenant = db.get(Tenant, principal.tenant_id)
-    if tenant is None or tenant.archived:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "tenant is archived; ask an administrator",
-        )
+def check_tenant_quota(db: Session, tenant: Tenant, template: LabTemplate) -> None:
+    """Refuse (409 naming the quota) when one more instance of ``template``
+    would exceed the tenant's instance, vCPU or RAM quota. Shared by lab
+    launches and authoring sessions, which count like any other instance."""
     # All three tenant quotas, checked in the documented order — instances,
     # vCPU, RAM — and the denial names exactly the quota that blocked
     # (docs/ephemeral-lifecycle.md §Walkthrough 1). Resource use is the sum
@@ -115,6 +90,40 @@ def launch(
                     "requested": requested,
                 },
             )
+
+
+@router.post("", response_model=schemas.InstanceOut, status_code=201)
+def launch(
+    body: schemas.InstanceCreateIn,
+    background: BackgroundTasks,
+    principal: Principal = Depends(require_capability("instances:launch")),
+    db: Session = Depends(get_db),
+):
+    template = db.get(LabTemplate, body.template_id) or db.scalar(
+        select(LabTemplate).where(LabTemplate.slug == body.template_id)
+    )
+    if template is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such lab template")
+    if template.slug.startswith("authoring-base:"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "authoring images start through /api/v1/authoring/sessions")
+    provider = provider_for_kind(template.kind)
+    if provider is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"no active provider for kind '{template.kind}' "
+            "(is the owning plugin enabled?)",
+        )
+    if principal.tenant_id is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "account has no tenant; ask an administrator"
+        )
+    tenant = db.get(Tenant, principal.tenant_id)
+    if tenant is None or tenant.archived:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "tenant is archived; ask an administrator",
+        )
+    check_tenant_quota(db, tenant, template)
 
     ttl = min(
         body.ttl_minutes or template.ttl_minutes_default, template.ttl_minutes_max
@@ -170,6 +179,16 @@ def _owned_or_admin(
     ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not your instance")
     return instance
+
+
+def _refuse_authoring(instance: Instance) -> None:
+    """An authoring VM is a teacher's unsaved work: a stray Stop, Extend or
+    Destroy in the lab view must not touch it. /authoring owns its lifecycle."""
+    if (instance.purpose or "lab") == "authoring":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "this VM belongs to a lab authoring session; manage it from /api/v1/authoring/sessions",
+        )
 
 
 @router.get("/access", response_model=schemas.RemoteAccessOut)
@@ -307,6 +326,7 @@ def stop_instance(
     """Graceful stop (own instance, or any as admin). The instance keeps its
     TTL and quota reservation; the reaper destroys it at expiry as usual."""
     instance = _owned_or_admin(db, principal, instance_id)
+    _refuse_authoring(instance)
     if instance.state is not InstanceState.running:
         raise HTTPException(status.HTTP_409_CONFLICT, "instance is not running")
     # Auto-graded labs: the running box is the evidence, so grade before the
@@ -333,6 +353,7 @@ def extend(
 ):
     settings = get_settings()
     instance = _owned_or_admin(db, principal, instance_id)
+    _refuse_authoring(instance)
     if instance.state is not InstanceState.running:
         raise HTTPException(status.HTTP_409_CONFLICT, "instance is not running")
     template = db.get(LabTemplate, instance.template_id)
@@ -380,6 +401,7 @@ def destroy(
     db: Session = Depends(get_db),
 ):
     instance = _owned_or_admin(db, principal, instance_id)
+    _refuse_authoring(instance)
     if instance.state not in ACTIVE_STATES:
         raise HTTPException(status.HTTP_409_CONFLICT, "instance already gone")
     grading.autograde_if_due(db, instance, trigger="destroy")

@@ -477,6 +477,252 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Roadmap M10: docs and ledger
+
+- managing-courses-and-users.md: assignment pages, questions, attachments,
+  per-answer grading, legacy behaviour, the Due soon dashboard, API examples;
+  limitations list notes choice questions are all-or-nothing checkboxes.
+- automated-checking.md: authored labs, `target_percent`, command checks
+  (D4), the no-root rule (D7), the fail-closed provider case, and the new
+  endpoints. rbac-matrix.md and public-api.md list the new routes. README's
+  status table gains the block; the roadmap's status line now says Built,
+  naming what is still open for the owner.
+- Backend: 231 passed (README updated from the stale 101).
+
+### 2026-12-22 — Authoring roadmap M9: the authoring frontend
+
+- `/labs/author`: what authoring is, the six steps, "New session" (title,
+  optional noVNC desktop), and the caller's sessions with their state.
+- `/labs/author/[id]`: a progress stepper (Prepare -> Capture unsolved ->
+  Solve -> Capture solved -> Build the rubric -> Save), the VM panel
+  (connection line, `ConnectHelp`, logs link, Resume / Reopen to revise,
+  Delete), capture controls (capture, retake, redo from unsolved, each with a
+  confirm where it discards work), the rubric builder (nothing ticked by
+  default; file rows expand to a lazy preview; command rows get an editable
+  token line with quote handling and a match mode; live total with "N% left
+  for quiz questions"), the Save form (title, template name, vCPU/RAM, TTLs),
+  and after Save: Publish rubric, and "use in an assignment" (pick a course;
+  creates a lab assignment with a lab question at the rubric's total plus a
+  quiz placeholder for the rest, then opens it with `?edit=1`).
+- Heartbeat every 5 minutes while the tab is visible; polls while a VM starts
+  or a save runs. `GradingSchemeOut` now carries `target_percent` and
+  `source`.
+- Entry points: a "Lab authoring" sidebar item (teacher, superadmin) and an
+  "Author a VM lab" card on the courses page.
+- Demo handlers walk a sample session through every step in the works export.
+- Verified: `tsc` clean; `build:works` exports `/labs/author` and the sample
+  session; clicked through in demo mode as a teacher (tick + weight, file
+  preview, Save, after-save panel). Backend 231 passed.
+- **Not verified:** against a real Proxmox cluster (no snapshot-capable
+  provider locally); the local seeded backend refuses a session with "needs a
+  VM provider that can snapshot", which is the designed answer.
+
+### 2026-12-22 — Authoring roadmap M8: Save
+
+- `POST /authoring/sessions/{id}/save` (202): title, slug base `name`,
+  selected candidates with weights (and, for commands, edited argv / match
+  mode; the program itself may not change), sizes and TTLs. Selected weights
+  must total 1-100; that total becomes the scheme's `target_percent`.
+- The queued job `authoring.save` (orchestration/jobs.py) runs
+  `authoring.run_save`: picks a free VMID in 8100-8999 (`free_vmid`), full
+  clones snapshot `unsolved`, boots it, runs `palestrix-seal` over the agent
+  (retrying while the agent comes up), shuts it down (`shutdown`), converts it
+  to a template, then creates an `audited` LabTemplate (`name:1.0`, re-saves
+  bump to `1.1`, ...) and a draft `authored` GradingScheme with one RubricItem
+  per selection. The authoring VM is stopped and kept (its `solved` snapshot
+  is the answer key); `resume` reopens a saved session. Failures set state
+  `failed` and log to the session's instance.
+- The D7 publish guard now answers 422 (the M8 spec), not 409.
+- Verified: backend 228 -> 231 passed (`test_authoring_save.py`: call order
+  clone -> start -> seal -> shutdown -> template, rubric rows and target,
+  version bump, weight and edit validation, lab-question weight = target).
+
+### 2026-12-22 — Authoring roadmap M7: captures, candidates, the command check
+
+- `grading/authoring.py` (pure): `parse_manifest`, `diff_manifests`,
+  `filter_noise`, `command_candidates` (dedupe, drop shells and our own guest
+  tools, first-use order), `command_matches` (D4: basename + in-order subset,
+  or exact), `candidate_id`/`with_ids` (stable ids), and
+  `candidates_to_rubric` (file items reuse today's diff check; command items
+  are `{"command": {"argv", "match"}}`; returns the `target_percent`).
+- Grader: `_item_paths` skips command items; `run_checks` reads commands once
+  via `provider.read_commands` when a rubric has command items; a provider
+  without it fails those items closed (`passed: false, error: "unavailable"`)
+  while file items still grade. A command-only rubric no longer needs
+  `read_files`. The autograde log line shows the scheme's target.
+- Authoring API: `capture/unsolved` (snapshot, manifest, audit mark; retaking
+  clears the solved side), `capture/solved` (snapshot, manifest diff + new
+  commands -> candidates), `reset-to-unsolved` (rollback + start),
+  `candidates`, and `candidates/{id}/content` (text up to 64 KB, else
+  binary/oversize flags). New `ProxmoxProvider.file_read`.
+- `publish_scheme` refuses a rubric with command items on a non-audited
+  template (D7).
+- Verified: backend 213 -> 228 passed (`test_authoring_capture.py`: pure
+  functions, `command_matches` table, mixed file+command partial credit, the
+  fail-closed provider, a full capture through the API, the D7 publish guard).
+- Still open from M6: the sudo vs. command-items decision, which changes what
+  `command_candidates` should keep. Nothing here strips `sudo` today.
+
+### 2026-12-22 — Authoring roadmap M6: authoring sessions
+
+- `AuthoringSession` table (§3.7 plus `idle_snapshot` and `activity_serial`),
+  `Instance.purpose` (`lab|authoring`, default `lab`). Settings:
+  `PALESTRIX_AUTHORING_BASE_TEMPLATE` (`debian12-author`),
+  `PALESTRIX_AUTHORING_CPU`/`_RAM_GB` (2/2), `PALESTRIX_AUTHORING_IDLE_HOURS` (12).
+- `palestrix/authoring.py`: a hidden `authoring-base:<image>` LabTemplate per
+  image (kept out of `/labs/templates`, refused by `POST /instances`), state
+  refresh out of provisioning, `resume` (start, prune the idle snapshot), and
+  `idle_authoring` (D6: snapshot then stop; a growing audit log counts as
+  activity, the first look is only a baseline). Wired into `ReaperThread`.
+- `api/authoring.py` (`/authoring`, `courses:write`): start (quota charged
+  like any instance, no TTL), list, get, heartbeat, resume, delete (destroys
+  the VM; refused while `saving`). Owner or superadmin only.
+- Guards: `reap_expired` skips authoring VMs even with a TTL set; instance
+  stop/extend/destroy on one answer 409 pointing at `/authoring`. Launch's
+  quota check is now `check_tenant_quota`, shared.
+- `labs/authoring/`: `palestrix-manifest`, `palestrix-seal`,
+  `palestrix.rules`, and `noise-paths.txt`, which `grading/noise.py` mirrors;
+  a test fails if the two drift. lab-vm-templates.md gains the
+  `debian12-author` (VMID 8003) recipe and the `8100–8999` authored range.
+- Verified: backend 205 → 213 passed (`test_authoring.py`, fake
+  snapshot-capable VM provider).
+- **Open, for the owner:**
+  1. The `debian12-author` recipe has **not been run**; it was written without
+     cluster access. Build it on a test VMID and follow its verify steps; that
+     run also produces the real `ausearch` fixture M5 is waiting for.
+  2. **Sudo vs. command items.** The teacher authors with sudo (they need root
+     to set a lab up), and `sudo` commands are recorded; but D7 removes sudo
+     from students on audited templates. A command item captured as
+     `sudo ufw deny …` could therefore never pass for a student. Decide before
+     M7: drop `sudo` from captured argv and expect the student to have a
+     narrow sudoers rule, or exclude privileged commands from candidates, or
+     relax D7 for specific binaries.
+
+### 2026-12-22 — Authoring roadmap M5: Proxmox calls for authoring
+
+- `orchestration/proxmox.py`: `start` (factored out of `provision`),
+  `snapshot` (disk-only, `vmstate=0`), `rollback`, `delete_snapshot`,
+  `clone_from_snapshot` (`full=1&snapname=`), `convert_to_template` (waits when
+  PVE returns a task), `agent_exec` (repeated `command` params, polls
+  `exec-status` until `exited`, refuses truncated output or more than 8 MB,
+  times out), and `read_commands` (runs `ausearch -k palestrix -i`; "<no
+  matches>" is an empty list).
+- `parse_ausearch(text)` is a pure function: records split on `----`, argv
+  from the EXECVE line (shell-style split, so quoted arguments keep their
+  spaces), `auid` from the SYSCALL line, serial and time from `msg=audit(...)`.
+- `check()` now appends the authoring privileges the token lacks
+  (`VM.Snapshot`, `VM.GuestAgent.Unrestricted`/`VM.Monitor`) when
+  `/access/permissions` answers; it stays quiet when the API won't say.
+  install-usecase-a documents both privileges and a custom role.
+- **Open:** `backend/tests/fixtures/ausearch-sample.txt` is *synthetic*,
+  written to the documented `ausearch -i` format. The plan asks for a capture
+  from a real Debian 12 VM with auditd 3.0.9: replace it when building
+  `debian12-author` (M6), and confirm how interpreted output renders an
+  argument with spaces (the parser assumes double quotes).
+- Tests are in a new `tests/test_proxmox_authoring.py` (own MockTransport)
+  rather than `test_orchestration.py`. Backend 196 → 205 passed.
+
+### 2026-12-22 — Courses roadmap M4: student dashboard deadlines
+
+- `GET /api/v1/courses/deadlines` (students only; 403 otherwise): the
+  caller's non-archived assignments with course code/title, due date and a
+  state (`not_started|draft|submitted|graded`, plus the grade when graded).
+  Default window: overdue and not turned in, due in the next 30 days, or
+  undated and not turned in; `?all=true` lists everything. Sorted by due date,
+  undated last. SQLite's zone-less datetimes are read as UTC.
+- `components/course/deadlines-panel.tsx` ("Due soon") replaces the lab
+  launcher on the student dashboard; overdue work is in the danger colour.
+  Teachers and admins keep `LaunchPanel`; the active-lab strip stays for all.
+- Verified: backend 196 passed (3 new in `test_deadlines.py`); `tsc` clean;
+  `build:works` green; seen on a seeded backend with an overdue and an upcoming
+  assignment.
+
+### 2026-12-22 — Courses roadmap M3: the assignment page (frontend)
+
+- New route `app/(app)/courses/[id]/assignments/[aid]/` (pre-rendered for the
+  demo fixtures in the works export). Students get the content, the files
+  (fetch -> blob downloads, since the token is a header), and one card per
+  question: text (saves on blur), choice (checkboxes, "select every answer
+  that applies"), file (200 MB client-side check), and lab (inline launch,
+  state, TTL, connect line, `GradingCard`, link to the full lab view). Turn in
+  locks the answers.
+- Teachers get the answer keys, a submissions panel (new
+  `GET …/submissions/{sid}`) with per-question points and feedback, and an
+  Edit mode: Markdown content, multi-file attachments, and a question editor
+  with a live weight total that blocks saving until graded weights are 100.
+- **D8 deviation:** the content editor is the plan's fallback (textarea +
+  Markdown toolbar + live preview), not TipTap; it adds no dependency. The
+  assignment route is 15.8 kB. Swapping in TipTap later stays scoped to
+  `ContentEditor` in the view.
+- Courses list and teacher assignment manager link titles to the page; the
+  create form now creates a (file-optional) assignment and opens its page.
+- Bug found in the walkthrough and fixed: two first saves racing (text on
+  blur + a choice click) both inserted a draft and the loser 500'd on the
+  unique (assignment, user) constraint. `_create_draft` now uses a savepoint
+  and reuses the winner's row; regression test added.
+- Verified: backend 193 passed; `tsc` clean; `npm run build:works` exports the
+  page; walked through against a seeded backend (teacher: create, content, two
+  attachments, text 40 / choice 20 / lab 40; student: download, answer, launch
+  the lab from the page, turn in -> 20 so far; teacher: grade text 35 + lab 40
+  -> 95). Demo export renders the page with the inline lab.
+- Not verified: the lab question being scored by the real checker from the
+  page (the seeded template has no published scheme; covered by the backend
+  test instead). Pre-existing: on SQLite, instance `expires_at` comes back
+  without a timezone and the browser reads it as local time, so the TTL shows
+  00:00:00 in a non-UTC timezone (Postgres deployments are unaffected).
+
+### 2026-12-22 — Courses roadmap M2: the assignment as a page (backend)
+
+- New tables `assignment_attachments`, `assignment_questions`,
+  `submission_answers`; additive columns `Assignment.body_md`,
+  `Submission.status` (default `submitted`, so old rows read as turned in),
+  `Submission.turned_in_at`, `GradingScheme.target_percent` (100) and
+  `.source` (`upload`), `LabTemplate.audited` (False).
+- `courses_grading.py` holds the legacy shims (a `storage_key`-only
+  assignment shows one attachment with id `legacy`; a question-less one shows
+  one `virtual` question derived from `kind`, materialised on first write),
+  choice scoring, `recompute` and the shared `post_grade` tail.
+- `api/assignment_pages.py` (same `/courses` prefix): page GET (answer key
+  stripped for students), multi-file attachments (add, delete, streamed
+  download), `PUT …/questions` (graded weights total 100; removing an answered
+  question needs `force`), draft answers, `…/answers/{qid}/file` for file
+  answers, turn-in (scores choice, grades lab questions from the running
+  instance), per-answer teacher grading, answer-file download.
+  **Deviation from §3.3:** file answers use their own `…/file` route rather
+  than multipart on the same PUT path.
+- `grading.write_back` grades the lab *question*: award =
+  `total_percent * weight // target_percent`, upserted on the answer, then the
+  total is recomputed. Legacy `kind="lab"` assignments still match through the
+  virtual question. `publish_scheme` checks `== target_percent` via the shared
+  `grading/weights.py::validate_weights`; the academy gate normalises by
+  `target_percent`.
+- Old routes kept: `POST …/attachment` appends an attachment row; `POST
+  …/submissions` creates and turns in, filing the text under the first text
+  question when one exists. The gradebook rows gain `status` and
+  `provisional`.
+- Verified: backend suite 181 → 192 passed; no pre-existing test edited
+  (`test_partial_credit_end_to_end` untouched and green). The M1 upload test
+  was updated for the attachment-row behaviour.
+
+### 2026-12-21 — Courses roadmap M1: storage and course-file plumbing
+
+- `docs/roadmap-authoring-and-courses.md` M1 landed. `Storage` gains `open()`
+  (a readable stream), `stat()` and `delete()` on both backends; the MinIO
+  stream returns its connection to the pool on close. A `course-files` bucket
+  joins `BUCKETS`.
+- `api/_files.py`: `checked_upload` counts bytes while copying (so a chunked
+  upload with no size still hits the cap) and never stores an oversize file;
+  `stream_download` streams from `open()` with an RFC 5987 filename.
+- `PALESTRIX_COURSE_FILE_MAX_MB` (default 200). The existing teacher upload
+  route now goes through the cap and stores into `course-files` instead of
+  `lab-archives`; earlier uploads keep their `lab-archives/...` keys and still
+  resolve, because `storage_key` carries its bucket.
+- Deployment guides list the new bucket and the proxy body limits. Cloudflare
+  (proxied DNS or Tunnel) caps request bodies at 100 MB on Free/Pro, so a
+  deployment behind it should set `PALESTRIX_COURSE_FILE_MAX_MB=95`.
+- Verified: backend suite 174 → 181 passed (7 new in `test_courses_files.py`),
+  no existing test edited.
+
 ### 2026-09-18 — Academy catalog shipped in version control
 
 - The landing page had advertised four learning paths while the academy served

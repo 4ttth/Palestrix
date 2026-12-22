@@ -1,3 +1,5 @@
+import posixpath
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -15,7 +17,9 @@ from ..models import (
     User,
 )
 from ..rbac import Principal
+from ..config import get_settings
 from ..storage import get_storage
+from ._files import checked_upload
 from .deps import get_principal, require_capability
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -90,6 +94,82 @@ def list_courses(
             .where(Enrollment.user_id == principal.user_id)
         ).all()
     return [_course_out(db, c) for c in rows]
+
+
+@router.get("/deadlines", response_model=list[schemas.DeadlineOut])
+def deadlines(
+    all: bool = False,
+    principal: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    """What the student has due across their enrolments, soonest first (no due
+    date last). By default: anything overdue and not yet turned in, anything due
+    in the next 30 days, and undated work not yet turned in; ``all=true`` lists
+    every non-archived assignment. Students only: a teacher's view of due work
+    is the gradebook."""
+    from datetime import datetime, timedelta, timezone
+
+    if principal.role is not Role.student:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "deadlines are a student view")
+    rows = db.execute(
+        select(Assignment, Course)
+        .join(Course, Course.id == Assignment.course_id)
+        .join(Enrollment, Enrollment.course_id == Course.id)
+        .where(Enrollment.user_id == principal.user_id, Assignment.status != "archived")
+    ).all()
+    subs = {
+        s.assignment_id: s
+        for s in db.scalars(
+            select(Submission).where(
+                Submission.user_id == principal.user_id,
+                Submission.assignment_id.in_([a.id for a, _ in rows] or [""]),
+            )
+        )
+    }
+    now = datetime.now(timezone.utc)
+    horizon = now + timedelta(days=30)
+
+    def aware(dt: datetime | None) -> datetime | None:
+        if dt is None:
+            return None
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)  # SQLite drops the zone
+
+    out = []
+    for assignment, course in rows:
+        sub = subs.get(assignment.id)
+        if sub is None:
+            state = "not_started"
+        elif (sub.status or "submitted") == "draft":
+            state = "draft"
+        elif sub.grade is not None:
+            state = "graded"
+        else:
+            state = "submitted"
+        due = aware(assignment.due_at)
+        pending = state in ("not_started", "draft")
+        if not all and not (
+            (due is None and pending)
+            or (due is not None and due < now and pending)
+            or (due is not None and now <= due <= horizon)
+        ):
+            continue
+        out.append(
+            schemas.DeadlineOut(
+                assignment_id=assignment.id,
+                course_id=course.id,
+                course_code=course.code,
+                course_title=course.title,
+                title=assignment.title,
+                kind=assignment.kind,
+                due_at=due,
+                status=assignment.status,
+                state=state,
+                grade=sub.grade if sub is not None and state == "graded" else None,
+            )
+        )
+    far = datetime.max.replace(tzinfo=timezone.utc)
+    out.sort(key=lambda d: (d.due_at is None, d.due_at or far, d.title))
+    return out
 
 
 @router.get("/{course_id}/roster", response_model=list[schemas.RosterRowOut])
@@ -323,17 +403,36 @@ def upload_assignment_file(
     principal: Principal = Depends(require_capability("courses:write")),
     db: Session = Depends(get_db),
 ):
-    """Basic teacher upload mode: a file asset stored in object storage.
-    Live-environment publishing is /labs/templates."""
+    """Single-file upload, kept for older clients: it appends one attachment
+    to the assignment page (POST …/attachments takes many). Live-environment
+    publishing is /labs/templates."""
     course = _course_or_404(db, course_id)
     _require_course_teacher(principal, course)
     assignment = db.get(Assignment, assignment_id)
     if assignment is None or assignment.course_id != course_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such assignment")
-    key = f"{course_id}/{assignment_id}/{file.filename}"
-    storage = get_storage()
-    assignment.storage_key = storage.put(
-        "lab-archives", key, file.file, file.size or 0
+    from ..courses_grading import next_attachment_position
+    from ..models import AssignmentAttachment, uid
+
+    settings = get_settings()
+    data, size = checked_upload(file, settings.course_file_max_mb * 1024 * 1024, "attachment")
+    filename = posixpath.basename(file.filename or "attachment") or "attachment"
+    att_id = uid()
+    key = f"{course_id}/{assignment_id}/{att_id}/{filename}"
+    try:
+        stored = get_storage().put("course-files", key, data, size)
+    finally:
+        data.close()
+    db.add(
+        AssignmentAttachment(
+            id=att_id,
+            assignment_id=assignment.id,
+            storage_key=stored,
+            filename=filename[:256],
+            size=size,
+            content_type=(file.content_type or "application/octet-stream")[:128],
+            position=next_attachment_position(db, assignment),
+        )
     )
     db.commit()
     return _assignment_out(db, assignment)
@@ -352,6 +451,7 @@ def gradebook(
     """The teacher's per-assignment gradebook: every submission with its
     grade and, for auto-graded labs, the checker's objective-by-objective
     breakdown behind that grade."""
+    from ..courses_grading import grade_state
     from ..models import GradeCheck
 
     course = _course_or_404(db, course_id)
@@ -379,6 +479,8 @@ def gradebook(
                 handle=student.handle,
                 name=student.name,
                 grade=submission.grade,
+                status=submission.status or "submitted",
+                provisional=grade_state(db, assignment, submission)[1],
                 submitted_at=submission.submitted_at,
                 auto=schemas.GradeCheckOut.model_validate(auto) if auto else None,
             )
@@ -424,10 +526,23 @@ def submit(
     )
     if existing:
         raise HTTPException(status.HTTP_409_CONFLICT, "already submitted")
+    from ..courses_grading import real_questions
+    from ..models import SubmissionAnswer, utcnow
+
+    # The one-shot submit of older clients: create and turn in at once, with
+    # the text as the answer to the first text question when the page has one.
     submission = Submission(
-        assignment_id=assignment_id, user_id=principal.user_id, text=text
+        assignment_id=assignment_id,
+        user_id=principal.user_id,
+        text=text,
+        status="submitted",
+        turned_in_at=utcnow(),
     )
     db.add(submission)
+    db.flush()
+    first_text = next((q for q in real_questions(db, assignment) if q.kind == "text"), None)
+    if text is not None and first_text is not None:
+        db.add(SubmissionAnswer(submission_id=submission.id, question_id=first_text.id, text=text))
     db.commit()
     return submission
 

@@ -207,15 +207,23 @@ def publish_scheme(
     _require_scheme_owner(db, principal, scheme)
     if scheme.status == "published":
         raise HTTPException(status.HTTP_409_CONFLICT, "already published")
-    total = sum(item.weight_percent for item in _items(db, scheme))
-    if total != 100:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "error": "weights_must_total_100",
-                "total": total,
-            },
-        )
+    from ..grading.weights import validate_weights
+
+    items = _items(db, scheme)
+    total = sum(item.weight_percent for item in items)
+    validate_weights(total, scheme.target_percent or 100)
+    # Decision D7: a command item trusts the student VM's audit log, which is
+    # only trustworthy on a template that ships auditd and gives no root.
+    if any("command" in (item.checks or {}) for item in items):
+        from ..models import LabTemplate
+
+        template = db.get(LabTemplate, scheme.lab_template_id)
+        if template is None or not template.audited:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "this rubric checks commands, but its lab template is not an audited one "
+                "(auditd, no student root; docs/lab-vm-templates.md)",
+            )
     scheme.status = "published"
     scheme.published_at = utcnow()
     db.commit()

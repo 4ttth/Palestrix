@@ -108,6 +108,61 @@ new VM rather than letting it inherit the golden image's. So declare the size
 you mean: ask for what the lab's work needs, not what the template happens to
 be. See [lab-vm-templates.md](lab-vm-templates.md).
 
+## Assignment pages
+
+Every assignment is a page: `/courses/{course}/assignments/{assignment}`
+(roadmap M1-M4). Titles in the course list link to it, and creating an
+assignment from the publishing panel opens it.
+
+**Teachers** use **Edit page** to:
+
+- write the content in Markdown (toolbar and live preview; rendered without
+  raw HTML, so it is XSS-safe);
+- attach files, as many as needed, up to `PALESTRIX_COURSE_FILE_MAX_MB`
+  (200 MB) each. Students download them from the page; downloads stream from
+  object storage (`course-files` bucket);
+- add **questions**: written answer, file upload, live lab (pick a lab
+  template), or multiple choice (tick the correct answers; scoring is all or
+  nothing). Each is graded or ungraded; graded weights must total exactly
+  100. A lab question bound to an *authored* lab must weigh what that lab's
+  rubric totals (see [automated-checking.md](automated-checking.md)).
+
+**Students** answer in any order; answers save as a draft. A lab question
+launches the lab right on the page, with its connection line, TTL and
+grading card. **Turn in** locks the answers: choice questions score at once,
+lab questions are graded from the running lab, written and file answers wait
+for the teacher.
+
+**Grading.** The page's Submissions panel lists every student; pick one to
+see each answer and give points (up to the question's weight) and feedback.
+When every graded question has points, the total is final: it lands in
+`Submission.grade`, the gradebook, `grade.posted` webhooks and Canvas
+passback, exactly as a manual grade did before. Until then the gradebook shows
+the partial total as provisional.
+
+**Older assignments** keep working: one with a single uploaded file shows it
+as an attachment, and one with no questions shows a single question derived
+from its kind (file, quiz, lab, writeup) until the teacher writes their own.
+
+**Student dashboard.** Instead of a lab launcher, students see **Due soon**:
+overdue work not turned in, anything due in the next 30 days, and undated
+work not turned in, each linking to its page with its state (not started,
+draft, turned in, graded).
+
+```bash
+# The page payload (students never receive answer keys)
+curl -s http://localhost:8000/api/v1/courses/$COURSE/assignments/$AID -H "$AUTH"
+# Attach files
+curl -s http://localhost:8000/api/v1/courses/$COURSE/assignments/$AID/attachments \
+  -H "$AUTH" -F files=@notes.pdf -F files=@data.csv
+# Replace the question set (graded weights total 100)
+curl -s -X PUT http://localhost:8000/api/v1/courses/$COURSE/assignments/$AID/questions \
+  -H "$AUTH" -H 'Content-Type: application/json' -d '{"questions":[
+    {"kind":"text","prompt_md":"Explain the fix","weight_percent":60},
+    {"kind":"choice","prompt_md":"Port?","weight_percent":40,
+     "choices":[{"id":"a","label":"22"},{"id":"b","label":"80"}],"correct":["a"]}]}'
+```
+
 ## Getting students into a class
 
 1. **Teacher roster panel (UI):** `/courses` → select the course → the
@@ -213,6 +268,8 @@ console by design.
 
 ## Current limitations (honest list)
 
+- **Choice questions are all-or-nothing** and always render as checkboxes
+  ("select every answer that applies"); there is no single-answer mode yet.
 - **Academy paths/modules are seed-only.** No API or UI creates `Path` /
   `Module` rows; teachers author course content, not academy curriculum.
   Authoring endpoints are future work.

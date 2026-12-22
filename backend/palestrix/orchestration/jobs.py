@@ -86,3 +86,30 @@ def provision_instance(instance_id: str, attempt: int = 1) -> None:
         db.commit()
     finally:
         db.close()
+
+
+
+@job("authoring.save")
+def save_authoring(session_id: str) -> None:
+    """Roadmap M8: build the student template and rubric from an authoring
+    session. Failures land in the session's instance log and state ``failed``."""
+    from ..authoring import run_save
+    from ..models import AuthoringSession
+
+    db = SessionLocal()
+    try:
+        session = db.get(AuthoringSession, session_id)
+        if session is None or session.state != "saving":
+            return
+        try:
+            run_save(db, session)
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            session = db.get(AuthoringSession, session_id)
+            session.state = "failed"
+            if session.instance_id:
+                add_log(db, session.instance_id, f"authoring save failed: {exc}", level="warn")
+            logger.warning("authoring save %s failed: %s", session_id, exc)
+        db.commit()
+    finally:
+        db.close()

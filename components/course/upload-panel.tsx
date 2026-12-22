@@ -13,6 +13,7 @@
  * course is selected, files a matching "lab" assignment so students see it.
  */
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CloudArrowUp, FileArchive, HardDrive } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ export function UploadPanel({
   const [slugTouched, setSlugTouched] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const toast = useToast();
+  const router = useRouter();
   // Only asked for once the teacher is actually publishing a VM lab.
   const vmTemplates = useApi<VmTemplateOut[]>(
     advanced && envKind === "vm" ? "/api/v1/labs/vm-templates" : null
@@ -83,21 +85,23 @@ export function UploadPanel({
     try {
       if (!advanced) {
         if (!course) throw new ApiError(0, "Select a course first.");
-        if (!file) throw new ApiError(0, "Pick a file to attach.");
         const assignment = await api.post<AssignmentOut>(
           `/api/v1/courses/${course.id}/assignments`,
           { title: title.trim(), kind: "file" }
         );
-        const form = new FormData();
-        form.append("file", file);
-        await api.postForm(
-          `/api/v1/courses/${course.id}/assignments/${assignment.id}/attachment`,
-          form
-        );
+        if (file) {
+          const form = new FormData();
+          form.append("files", file);
+          await api.postForm(
+            `/api/v1/courses/${course.id}/assignments/${assignment.id}/attachments`,
+            form
+          );
+        }
         toast.success(
-          `"${title.trim()}" published`,
-          `${file.name} attached. Students in ${course.code} can see it now.`
+          `"${title.trim()}" created`,
+          "Opening its page: add instructions, files and questions there."
         );
+        router.push(`/courses/${course.id}/assignments/${assignment.id}`);
       } else {
         if (!/^[a-z0-9-]+:[0-9.]+$/.test(slug)) {
           throw new ApiError(0, 'Slug must look like "name:version", e.g. log-triage:1.4.');
@@ -426,7 +430,7 @@ export function UploadPanel({
             loading={busy}
             loadingLabel="Publishing"
           >
-            {advanced ? "Publish environment" : "Attach file"}
+            {advanced ? "Publish environment" : "Create assignment"}
           </Button>
         </div>
       </div>
