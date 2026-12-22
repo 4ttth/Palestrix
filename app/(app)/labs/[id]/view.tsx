@@ -14,7 +14,7 @@ import { ArrowClockwise, ArrowLeft, Power, Trash } from "@phosphor-icons/react";
 import { Topbar } from "@/components/shell/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Countdown } from "@/components/lab/Countdown";
 import { GradingCard } from "@/components/lab/GradingCard";
 import { ProvisioningLog } from "@/components/lab/ProvisioningLog";
@@ -24,6 +24,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api/client";
 import { useApi } from "@/lib/api/hooks";
 import { useSession } from "@/lib/api/session";
+import { labEndpoint } from "@/lib/endpoint";
 import { clock } from "@/lib/format";
 import { StateBadge } from "@/components/ui/state-badge";
 import type { InstanceOut } from "@/lib/api/types";
@@ -122,6 +123,7 @@ export function LabView({ instanceId }: { instanceId: string }) {
   const running = inst.state === "running";
   const settled = inst.state === "expired" || inst.state === "failed";
   const gui = inst.access_mode === "gui";
+  const endpoint = labEndpoint(inst);
 
   return (
     <>
@@ -203,31 +205,32 @@ export function LabView({ instanceId }: { instanceId: string }) {
                     ? "This instance is gone; its credentials died with it."
                     : gui
                       ? "GUI lab: open the console endpoint below in the noVNC viewer."
-                      : `This lab is headless. It runs on an isolated network — join NetBird, then connect over ${inst.proto || "ssh"}.`}
+                      : endpoint?.kind === "web"
+                        ? "This lab is a website on an isolated network. Join NetBird, then open it in your browser."
+                        : "This lab has no desktop. It runs on an isolated network: join NetBird, then connect from your terminal."}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {running && inst.host ? (
+                {endpoint ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <code className="rounded-(--radius-input) bg-surface-2 px-4 py-2.5 font-mono text-sm">
-                      {gui
-                        ? `${inst.proto}://${inst.host}:${inst.port}`
-                        : `ssh student@${inst.host} -p ${inst.port}`}
+                      {endpoint.text}
                     </code>
+                    {endpoint.href && (
+                      <a href={endpoint.href} target="_blank" rel="noreferrer noopener" className={buttonVariants({ size: "sm" })}>
+                        Open lab
+                      </a>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={async () => {
-                        await navigator.clipboard.writeText(
-                          gui
-                            ? `${inst.proto}://${inst.host}:${inst.port}`
-                            : `ssh student@${inst.host} -p ${inst.port}`
-                        );
+                        await navigator.clipboard.writeText(endpoint.text);
                         setCopied(true);
                         setTimeout(() => setCopied(false), 1500);
                       }}
                     >
-                      {copied ? "Copied" : gui ? "Copy endpoint" : "Copy command"}
+                      {copied ? "Copied" : endpoint.kind === "shell" ? "Copy command" : "Copy address"}
                     </Button>
                   </div>
                 ) : (
@@ -240,17 +243,9 @@ export function LabView({ instanceId }: { instanceId: string }) {
                   </p>
                 )}
                 <div className="mt-3">
-                  <ConnectHelp
-                    endpoint={
-                      running && inst.host
-                        ? gui
-                          ? `${inst.proto}://${inst.host}:${inst.port}`
-                          : `ssh student@${inst.host} -p ${inst.port}`
-                        : null
-                    }
-                  />
+                  <ConnectHelp endpoint={endpoint} />
                 </div>
-                {running && !gui && (
+                {endpoint?.kind === "shell" && (
                   <p className="mt-3 text-[13px] text-muted">
                     Credentials were issued when the instance started and die
                     with it. GUI labs replace this panel with the noVNC console.

@@ -86,13 +86,19 @@ def publish_template(
     if kind == "container" and archive is None:
         raise HTTPException(
             422,
-            "container labs require a Dockerfile/compose archive",
+            "container labs require an archive with a Dockerfile",
         )
     if kind == "vm" and not vm_template:
         raise HTTPException(
             422, "vm labs require a vm_template"
         )
     archive_key = None
+    check_archive = getattr(provider_for_kind(kind), "check_archive", None)
+    if archive is not None and callable(check_archive):
+        try:
+            check_archive(archive.file)
+        except RuntimeError as exc:
+            raise HTTPException(422, str(exc)) from exc
     if archive is not None:
         storage = get_storage()
         archive_key = storage.put(

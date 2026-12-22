@@ -115,7 +115,7 @@ export function UploadPanel({
         form.append("ttl_minutes_max", String(Math.max(ttl, 240)));
         if (envKind === "container") {
           if (!archive)
-            throw new ApiError(0, "Container labs need a Dockerfile/compose archive.");
+            throw new ApiError(0, "Container labs need an archive with a Dockerfile.");
           form.append("archive", archive);
         } else {
           if (!vmTemplate.trim())
@@ -273,7 +273,7 @@ export function UploadPanel({
                   <FileArchive size={20} className="mt-0.5 text-accent" />
                   <span>
                     <span className="block text-sm font-medium">
-                      Dockerfile or compose archive
+                      Dockerfile archive
                     </span>
                     <span className="mt-0.5 block text-xs leading-relaxed text-muted">
                       We build the image and run it as an isolated container.
@@ -357,7 +357,7 @@ export function UploadPanel({
                   onChange={(e) => setArchive(e.target.files?.[0] ?? null)}
                 />
                 <p className="text-[13px] text-muted">
-                  A .zip or .tar.gz containing a Dockerfile or docker-compose.yml
+                  A .zip or .tar.gz with a Dockerfile that EXPOSEs the port students use: 80 for a website, 22 for SSH
                   at the root.
                 </p>
               </div>

@@ -155,12 +155,22 @@ class Settings(BaseSettings):
     cloudstack_timeout_seconds: float = 30.0
 
     # Docker adapter: activated for the "container" kind when enabled. Drives
-    # the local docker CLI; images build from teacher archives in storage.
+    # the docker CLI; images build from teacher archives in storage.
     docker_enabled: bool = False
     docker_binary: str = "docker"
+    # Daemon to drive, as DOCKER_HOST: ssh://user@host for a separate machine
+    # (docs/docker-lab-host.md). Empty uses the local daemon.
+    docker_host: str = ""
     docker_host_address: str = "127.0.0.1"  # where published ports are reachable
-    docker_memory_limit: str = "512m"
-    docker_cpu_limit: str = "1.0"
+    docker_memory_limit: str = ""  # e.g. "512m"; empty = what the lab declares
+    docker_cpu_limit: str = ""  # e.g. "1.0"; empty = what the lab declares
+    docker_pids_limit: int = 512  # a fork bomb stops at its own container
+    # Memory the Docker host keeps for itself. Unset uses host_reserved_ram_gb,
+    # which is right when it is also the platform's machine.
+    docker_reserved_ram_gb: float | None = None
+    # Give each tenant bridge the tenant's own CIDR. Turn off when the Docker
+    # host has an address inside that range: the two would collide.
+    docker_tenant_subnets: bool = True
     docker_network_prefix: str = "net-"  # tenant network: net-<tenant_id>
     docker_cpu_shares: int = 512  # half the default weight, so the platform wins
     # Containers of one tenant cannot reach each other unless a lab needs it.

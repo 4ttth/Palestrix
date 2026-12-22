@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Question, X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/api/hooks";
+import type { labEndpoint } from "@/lib/endpoint";
 import type { RemoteAccessOut } from "@/lib/api/types";
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
@@ -83,7 +84,7 @@ function CopyCode({ text }: { text: string }) {
   );
 }
 
-export function ConnectHelp({ endpoint }: { endpoint: string | null }) {
+export function ConnectHelp({ endpoint }: { endpoint: ReturnType<typeof labEndpoint> }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   // Only fetched once the student asks — this is help, not page-critical data.
@@ -209,9 +210,15 @@ export function ConnectHelp({ endpoint }: { endpoint: string | null }) {
               <Step n={4} title="Open the lab">
                 {endpoint ? (
                   <>
-                    <p>With NetBird connected, this works from your terminal:</p>
-                    <CopyCode text={endpoint} />
-                    {info.lab_username && (
+                    <p>
+                      {endpoint.kind === "web"
+                        ? "With NetBird connected, open this address in your browser:"
+                        : endpoint.kind === "shell"
+                          ? "With NetBird connected, this works from your terminal:"
+                          : "With NetBird connected, the lab answers at:"}
+                    </p>
+                    <CopyCode text={endpoint.text} />
+                    {endpoint.kind === "shell" && info.lab_username && (
                       <p>
                         Log in as{" "}
                         <code className="font-mono text-foreground">
@@ -233,7 +240,7 @@ export function ConnectHelp({ endpoint }: { endpoint: string | null }) {
                   </>
                 ) : (
                   <p>
-                    The command appears on this page once provisioning
+                    The address appears on this page once provisioning
                     finishes.
                   </p>
                 )}
