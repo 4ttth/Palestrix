@@ -57,10 +57,28 @@ def _instance_out(db: Session, instance: Instance) -> schemas.InstanceOut:
     return out
 
 
+def new_instance_id(db: Session, prefix: str) -> str:
+    """A short id nobody has had before. Rows are kept after an instance is
+    gone, so four random digits alone would collide more often every term; add
+    a digit whenever a few tries at the current length all hit old rows."""
+    for digits in range(4, 10):
+        low = 10 ** (digits - 1)
+        for _ in range(8):
+            candidate = f"{prefix}-{low + secrets.randbelow(9 * low)}"
+            if db.get(Instance, candidate) is None:
+                return candidate
+    raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "no free instance id")
+
+
 def check_tenant_quota(db: Session, tenant: Tenant, template: LabTemplate) -> None:
     """Refuse (409 naming the quota) when one more instance of ``template``
     would exceed the tenant's instance, vCPU or RAM quota. Shared by lab
-    launches and authoring sessions, which count like any other instance."""
+    launches and authoring sessions, which count like any other instance.
+
+    Locks the tenant row until the caller commits the new instance: without it,
+    simultaneous launches all count the same usage and all pass. (SQLite ignores
+    the lock; it is the development database.)"""
+    db.execute(select(Tenant.id).where(Tenant.id == tenant.id).with_for_update())
     # All three tenant quotas, checked in the documented order — instances,
     # vCPU, RAM — and the denial names exactly the quota that blocked
     # (docs/ephemeral-lifecycle.md §Walkthrough 1). Resource use is the sum
@@ -129,7 +147,7 @@ def launch(
         body.ttl_minutes or template.ttl_minutes_default, template.ttl_minutes_max
     )
     instance = Instance(
-        id=f"lab-{secrets.randbelow(9000) + 1000}",
+        id=new_instance_id(db, "lab"),
         template_id=template.id,
         owner_id=principal.user_id,
         tenant_id=tenant.id,

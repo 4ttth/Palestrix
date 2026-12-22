@@ -84,6 +84,12 @@ follow-ups listed below.
   removed, and only if both its VMID and its name match.
 - **Countdowns outside UTC:** every timestamp column uses `UTCDateTime`, so the API always sends a
   zone, on SQLite too. No migration is needed. A test fails if a plain `DateTime` column is added.
+- **Quota race:** simultaneous launches all counted the same usage, so a quota of 3 admitted 8 of 8
+  launches on PostgreSQL. The tenant row is now locked during the check, which admits exactly 3.
+- **Lab ID collisions:** IDs were four random digits and old rows are kept, so launches would have
+  failed more and more often as history grew. IDs are now checked and get longer when needed.
+- **Reaper timing:** `destroyed_at` is now set after the destroy, and quota is released per
+  instance instead of when the whole pass ends.
 - **Dependencies:** removed the unused `geist` and `three`; updated Next.js (15.5.20 to 15.5.31),
   `sharp`, `postcss` and others. `npm audit` went from 6 findings (1 critical) to 0. The `overrides`
   entry in package.json exists because Next pins an older `postcss`.

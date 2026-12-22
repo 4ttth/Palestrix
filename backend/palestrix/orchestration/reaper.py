@@ -35,7 +35,8 @@ def reap_expired(db: Session, *, now: datetime | None = None) -> list[str]:
     """One reap pass. Returns the ids of instances reaped. Provider errors
     are logged and skipped — the registry is marked expired regardless, so a
     dead node can never pin quota (the reconcile pass cleans up leftovers)."""
-    now = now or datetime.now(timezone.utc)
+    clock = (lambda: now) if now is not None else (lambda: datetime.now(timezone.utc))
+    now = clock()
     candidates = db.scalars(
         select(Instance).where(
             Instance.state.in_((InstanceState.running, InstanceState.stopped))
@@ -66,10 +67,12 @@ def reap_expired(db: Session, *, now: datetime | None = None) -> list[str]:
                 logger.warning("reaper: provider error on %s: %s", instance.id, exc)
                 add_log(db, instance.id, f"reaper: provider error ignored: {exc}", level="warn")
         instance.state = InstanceState.expired
-        instance.destroyed_at = now
+        instance.destroyed_at = clock()  # after the destroy, not when the pass began
         emit(db, "instance.expired", {"instance_id": instance.id, "reason": "ttl"})
+        # One commit each: quota frees as soon as its instance is gone, and a
+        # crash later in the pass cannot forget the ones already destroyed.
+        db.commit()
         reaped.append(instance.id)
-    db.commit()
     return reaped
 
 

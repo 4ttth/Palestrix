@@ -6,7 +6,6 @@ resumes it after the idle pass stopped it, and deletes it when done. Capture,
 diff and save arrive in M7 and M8.
 """
 
-import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -23,7 +22,7 @@ from ..providers import MissingPrivilege, add_log
 from ..orchestration.queue import enqueue
 from ..rbac import Principal
 from .deps import require_capability
-from .instances import _instance_out, check_tenant_quota
+from .instances import _instance_out, check_tenant_quota, new_instance_id
 
 router = APIRouter(prefix="/authoring", tags=["authoring"])
 
@@ -88,7 +87,7 @@ def start_session(
     check_tenant_quota(db, tenant, template)
 
     instance = Instance(
-        id=f"author-{secrets.randbelow(9000) + 1000}",
+        id=new_instance_id(db, "author"),
         template_id=template.id,
         owner_id=principal.user_id,
         tenant_id=tenant.id,
