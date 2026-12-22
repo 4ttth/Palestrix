@@ -421,6 +421,11 @@ class Harness:
         failed = sum(r["outcome"] in ("failed", "error") for r in rows)
         if failed:
             problems.append(f"{failed} launch(es) failed")
+        # A lab that did not live out its time carried less load than the scenario
+        # says, and has no reclamation time of its own.
+        short = [r["instance_id"] for r in rows if r["outcome"] == "ran" and (r["reclamation_s"] is None or r["reclamation_s"] < 0)]
+        if short:
+            problems.append(f"{len(short)} lab(s) ended before their time limit: {', '.join(short)}")
         denied = [r["denied_quota"] for r in rows if r["outcome"] == "denied"]
         expected = cfg.over_quota if scenario == "quota-ceiling" else 0
         if len(denied) != expected or set(denied) - {"instances"}:

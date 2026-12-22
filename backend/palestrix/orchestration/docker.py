@@ -32,7 +32,7 @@ from typing import BinaryIO, Callable
 
 from ..config import get_settings
 from ..models import ACTIVE_STATES, Instance, InstanceState, Tenant
-from ..providers import add_log, connect_script
+from ..providers import add_log, connect_script, expire_missing, running_labs
 from ..storage import get_storage
 
 logger = logging.getLogger("palestrix.docker")
@@ -366,6 +366,7 @@ class DockerProvider:
         """Orphans in both directions: labeled containers without a live
         registry row are removed; running rows without a container are marked
         expired (the 'node dies' policy — quota released, student relaunches)."""
+        expected = running_labs(db, self.kinds)
         out = self._run(["ps", "-aq", "--filter", "label=palestrix.instance"]).strip()
         live_ids: set[str] = set()
         for cid in out.splitlines():
@@ -378,18 +379,4 @@ class DockerProvider:
                 self._run(["rm", "-f", cid])
             else:
                 live_ids.add(iid)
-        from sqlalchemy import select
-
-        for row in db.scalars(
-            select(Instance).where(Instance.state == InstanceState.running)
-        ).all():
-            template_kind_is_ours = row.id not in live_ids
-            if template_kind_is_ours and self._owns(db, row):
-                add_log(db, row.id, "reconcile: container missing; marking expired", level="warn")
-                row.state = InstanceState.expired
-
-    def _owns(self, db, instance) -> bool:
-        from ..models import LabTemplate
-
-        template = db.get(LabTemplate, instance.template_id)
-        return bool(template and template.kind in self.kinds)
+        expire_missing(db, expected, live_ids, "container")

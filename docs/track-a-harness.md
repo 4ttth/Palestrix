@@ -98,7 +98,7 @@ reasons are in `manifest.json`, and every CSV row says `quarantine`.
   provider and any VirtualBox adapter are never accepted (PLAN.md G-11).
 - `hardening.production_readiness()` has no findings (Redis, PostgreSQL, MinIO, reaper, HTTPS).
 - All four scenarios, at least five replicates, and at least a 30-minute baseline.
-- Every replicate is valid: the host was idle first, nothing failed, exactly the expected launches
+- Every replicate is valid: the host was idle first, nothing failed, every lab lived out its time limit, exactly the expected launches
   were refused, everything was reclaimed, and sampling never stopped.
 
 ## Output
