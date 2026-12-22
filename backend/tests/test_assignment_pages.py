@@ -10,6 +10,7 @@ from palestrix import courses_grading
 from palestrix.models import Assignment
 from palestrix.storage import get_storage
 
+from test_integrations import canvas  # noqa: F401  (fixture)
 from test_grading import (
     FINISHED,
     UNFINISHED,
@@ -356,3 +357,40 @@ def test_racing_first_saves_share_one_draft(client, teacher, student):
     finally:
         other.close()
         db.close()
+
+
+def test_answer_level_grade_queues_canvas_passback(client, canvas, teacher, student):
+    """Risk table, roadmap §5: per-answer grading must reach Canvas exactly like
+    a whole-submission grade did (Submission.grade stays the 0-100 total)."""
+    from test_integrations import ISSUER, _id_token, _initiate, _linked_course_with_lab
+
+    setup = _linked_course_with_lab(client, teacher, canvas_course_id="81")
+    course_id, assignment_id, link_id = setup["course"]["id"], setup["assignment"]["id"], setup["link"]["id"]
+    state, nonce = _initiate(client)
+    launch = client.post(
+        "/api/v1/integrations/canvas/launch",
+        data={
+            "id_token": _id_token(
+                nonce, email="stud1@example.edu", sub="canvas-stud-1", canvas_course_id="81",
+                template_id=setup["template"]["id"], context_id="ctx-81",
+                resource_link_id=f"rl-{uuid.uuid4().hex[:6]}",
+                lineitem=f"{ISSUER}/api/lti/courses/81/line_items/11?type=external",
+            ),
+            "state": state,
+        },
+        follow_redirects=False,
+    )
+    assert launch.status_code == 303, launch.text
+    client.post(f"/api/v1/courses/{course_id}/enroll", headers=student)
+
+    base = f"/api/v1/courses/{course_id}/assignments/{assignment_id}"
+    [q] = client.put(f"{base}/questions", json={"questions": [{"kind": "text", "weight_percent": 100}]}, headers=teacher).json()
+    client.put(f"{base}/submission/answers/{q['id']}", json={"text": "my answer"}, headers=student)
+    sub = client.post(f"{base}/submission/turn-in", headers=student).json()
+    assert client.get(f"/api/v1/integrations/links/{link_id}/grades", headers=teacher).json() == []  # not final yet
+
+    graded = client.post(f"{base}/submissions/{sub['id']}/answers/{q['id']}/grade", json={"awarded_percent": 77}, headers=teacher)
+    assert graded.status_code == 200 and graded.json()["grade"] == 77
+    rows = client.get(f"/api/v1/integrations/links/{link_id}/grades", headers=teacher).json()
+    assert len(rows) == 1 and rows[0]["student_handle"] == "stud1"
+    assert canvas[1]["scores"][-1]["scoreGiven"] == 77.0
