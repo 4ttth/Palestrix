@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     # `python -m palestrix.worker`.
     queue_backend: str = "inline"  # "inline" | "redis"
     redis_url: str = "redis://localhost:6379/0"
+    # How many labs `python -m palestrix.worker` provisions at the same time:
+    # the number of clones the storage has to carry at once. Detonations and
+    # lab saves take minutes and have workers of their own.
+    lab_workers: int = 2
     provision_max_attempts: int = 2  # re-queued once, then marked failed
 
     # TTL reaper: scans for expired instances and destroys them. Runs as a

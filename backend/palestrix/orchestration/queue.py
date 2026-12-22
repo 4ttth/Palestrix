@@ -86,7 +86,7 @@ def waiting_provisions(connection=None) -> list[str]:
     import redis as redis_lib
     from rq import Queue
 
-    queue = Queue("palestrix", connection=connection or redis_lib.from_url(settings.redis_url))
+    queue = Queue(LAB_QUEUE, connection=connection or redis_lib.from_url(settings.redis_url))
     ids = []
     for queued in queue.jobs:
         name, kwargs = (list(queued.args) + [None, None])[:2]
@@ -140,6 +140,15 @@ def _dispose_inherited_pool() -> None:
     engine.dispose(close=False)
 
 
+LAB_QUEUE = "palestrix"
+# Work that takes minutes waits in its own line. On a shared one, a single
+# five-minute detonation held up every lab launch behind it.
+SLOW_QUEUES = {"sandbox.detonate": "palestrix-sandbox", "authoring.save": "palestrix-authoring"}
+# RQ kills a job after 180 seconds unless told otherwise, which would strand a
+# slow clone or a save halfway.
+TIMEOUTS = {"instance.provision": 900, "authoring.save": 3600}
+
+
 def enqueue(name: str, *, job_timeout: int | None = None, **kwargs) -> None:
     """Queue ``name`` with ``kwargs``.
 
@@ -155,12 +164,12 @@ def enqueue(name: str, *, job_timeout: int | None = None, **kwargs) -> None:
         from rq import Queue
 
         Queue(
-            "palestrix", connection=redis_lib.from_url(settings.redis_url)
+            SLOW_QUEUES.get(name, LAB_QUEUE), connection=redis_lib.from_url(settings.redis_url)
         ).enqueue(
             "palestrix.orchestration.queue.run_job_and_dispatch",
             name,
             kwargs,
-            job_timeout=job_timeout,
+            job_timeout=job_timeout or TIMEOUTS.get(name),
         )
         return
     run_job(name, kwargs)

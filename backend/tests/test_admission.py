@@ -175,3 +175,35 @@ def test_lab_vms_get_a_processor_limit_and_yield_to_the_platform(client, teacher
         _clear()
     config = next(body for m, p, body in node.calls if m == "POST" and p.endswith("/config"))
     assert "cpulimit=2.0" in config and "cpuunits=50" in config
+
+
+def test_time_in_line_is_not_taken_from_the_lab(client, teacher, student, monkeypatch):
+    from datetime import timedelta
+
+    from palestrix.models import utcnow
+
+    _clear()
+
+    def slow(self, db, instance, template):
+        instance.created_at -= timedelta(minutes=20)  # waited in line and booted
+        instance.expires_at -= timedelta(minutes=20)
+        instance.state = InstanceState.running
+
+    monkeypatch.setattr(DemoProvider, "provision", slow)
+    template = _template(client, teacher)
+    made = client.post("/api/v1/instances", json={"template_id": template["id"]}, headers=student).json()
+    with SessionLocal() as db:
+        left = db.get(Instance, made["id"]).expires_at - utcnow()
+    assert timedelta(minutes=59) < left <= timedelta(minutes=60)
+    _clear()
+
+
+def test_production_never_serves_placeholder_machines(client, teacher, student, monkeypatch):
+    from palestrix import orchestration, providers
+
+    template = _template(client, teacher)
+    monkeypatch.setattr(providers, "_by_kind", dict(providers._by_kind))
+    monkeypatch.setattr(get_settings(), "environment", "production")
+    orchestration.activate_configured_adapters()
+    refused = client.post("/api/v1/instances", json={"template_id": template["id"]}, headers=student)
+    assert refused.status_code == 409 and "no active provider" in refused.json()["detail"]

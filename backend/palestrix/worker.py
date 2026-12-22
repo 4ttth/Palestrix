@@ -2,7 +2,8 @@
 
 Run:  python -m palestrix.worker
 
-Consumes ``palestrix`` queue jobs (RQ) and owns the TTL reaper loop. The
+Supervises one process per queue worker (PALESTRIX_LAB_WORKERS for labs, one
+for sandbox detonations, one for lab saves) and owns the TTL reaper loop. The
 inline queue backend (development default) needs no worker — jobs run
 inside the API process — so this entry point refuses to start unless
 PALESTRIX_QUEUE_BACKEND=redis, to catch a half-configured deployment early.
@@ -11,7 +12,10 @@ PALESTRIX_QUEUE_BACKEND=redis, to catch a half-configured deployment early.
 from __future__ import annotations
 
 import logging
+import signal
+import subprocess
 import sys
+import threading
 
 from .config import get_settings
 from .db import Base, engine
@@ -26,7 +30,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s
 logger = logging.getLogger("palestrix.worker")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     if settings.queue_backend != "redis":
         print(
@@ -37,33 +41,69 @@ def main() -> int:
         )
         return 2
 
-    import redis as redis_lib
-    from rq import Queue, Worker
+    from .orchestration.queue import LAB_QUEUE, SLOW_QUEUES
+
+    if argv:
+        return _consume(argv[0])
 
     Base.metadata.create_all(bind=engine)
     from .migrations import upgrade
 
     upgrade(engine)
-    activate_configured_adapters()
-    activate_configured_detonator()
-    activate_configured_cloud()
-    activate_configured_platforms()  # Phase 8: grade passbacks retry on the reaper tick
+    _activate()
     reaper = start_reaper()
+    lines = [LAB_QUEUE] * max(1, settings.lab_workers) + sorted(set(SLOW_QUEUES.values()))
     logger.info(
-        "worker up: queue=palestrix redis=%s reaper=%s",
+        "worker up: queues=%s redis=%s reaper=%s",
+        ",".join(lines),
         settings.redis_url,
         "on" if reaper else "off",
     )
-    connection = redis_lib.from_url(settings.redis_url)
     try:
-        Worker(
-            [Queue("palestrix", connection=connection)], connection=connection
-        ).work()
+        supervise(lines)
     finally:
         if reaper is not None:
             reaper.stop()
     return 0
 
 
+def _activate() -> None:
+    activate_configured_adapters()
+    activate_configured_detonator()
+    activate_configured_cloud()
+    activate_configured_platforms()  # Phase 8: grade passbacks retry on the reaper tick
+
+
+def _consume(queue: str) -> int:
+    """One RQ worker for one queue; a child of ``supervise``."""
+    import redis as redis_lib
+    from rq import Queue, Worker
+
+    _activate()
+    connection = redis_lib.from_url(get_settings().redis_url)
+    Worker([Queue(queue, connection=connection)], connection=connection).work()
+    return 0
+
+
+def supervise(lines: list[str], start=None, pause: float = 2.0) -> None:
+    """Keep one worker process per entry of ``lines`` alive until told to stop.
+    A worker that dies is replaced; the others carry on meanwhile."""
+    start = start or (lambda queue: subprocess.Popen([sys.executable, "-m", "palestrix.worker", queue]))
+    stopping = threading.Event()
+    for name in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(name, lambda *_: stopping.set())
+    running = [(queue, start(queue)) for queue in lines]
+    while not stopping.wait(pause):
+        for at, (queue, process) in enumerate(running):
+            if process.poll() is not None:
+                logger.warning("the %s worker stopped (exit %s); starting another", queue, process.returncode)
+                running[at] = (queue, start(queue))
+    # Each finishes the job in hand, then exits.
+    for _, process in running:
+        process.terminate()
+    for _, process in running:
+        process.wait()
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

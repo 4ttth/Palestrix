@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 
 from ..config import get_settings
-from ..providers import register_provider
+from ..providers import drop_demo_provider, register_provider
 
 logger = logging.getLogger("palestrix.orchestration")
 
@@ -62,3 +62,6 @@ def activate_configured_adapters() -> None:
 
         register_provider(DockerProvider())
         logger.info("docker adapter active for 'container'")
+    if settings.environment == "production":
+        for kind in drop_demo_provider():
+            logger.warning("no adapter for %s labs; launching one is refused until it is configured", kind)
