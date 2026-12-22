@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from coordinator.payload import RUN_BAT, safe_name  # noqa: E402
+from coordinator.payload import safe_name  # noqa: E402
 from coordinator.pcapparse import NetFacts, parse  # noqa: E402
 from coordinator.staticcheck import analyse, static_events  # noqa: E402
 from coordinator.verdict import assess  # noqa: E402
@@ -77,7 +77,6 @@ def test_filename_cannot_escape_or_inject():
     assert "\\" not in safe_name(r"..\..\windows\system32\evil.exe")
     assert ";" not in safe_name("a;rm -rf /.exe")
     assert safe_name("") == "sample.bin"
-    assert RUN_BAT.format(name=safe_name("x.exe")).count("\\") >= 2
 
 
 def test_wall_clock_caps_the_detonation_window():

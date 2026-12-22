@@ -93,6 +93,9 @@ def parse_ausearch(text: str) -> list[dict]:
     ]
 
 
+_INSTANCE_NAME = re.compile(r"(?:lab|author)-\d+")
+
+
 class ProxmoxError(RuntimeError):
     pass
 
@@ -304,17 +307,12 @@ class ProxmoxProvider:
             add_log(db, instance.id, "proxmox: replacing leftover VM from a prior attempt", level="warn")
             self._remove_vmid(int(leftover["vmid"]))
 
-        vmid = int(self._get("/cluster/nextid"))
+        vmid, upid = self._start_clone(int(source["vmid"]), instance.id)
         add_log(
             db,
             instance.id,
             f"proxmox: cloning template {template.vm_template} "
             f"(vmid {source['vmid']} -> {vmid})",
-        )
-        upid = self._post(
-            f"/nodes/{self._node}/qemu/{source['vmid']}/clone",
-            newid=vmid,
-            name=instance.id,
         )
         self._wait_task(upid)
 
@@ -342,8 +340,13 @@ class ProxmoxProvider:
         # figure. Setting them here makes the declaration binding instead of
         # advisory, which is the whole point of declaring it.
         config = {"net0": net0}
+        settings = get_settings()
+        if settings.proxmox_lab_cpuunits:
+            config["cpuunits"] = settings.proxmox_lab_cpuunits
         if template.cpu:
             config["cores"] = template.cpu
+            if settings.proxmox_lab_cpulimit_per_vcpu:
+                config["cpulimit"] = round(template.cpu * settings.proxmox_lab_cpulimit_per_vcpu, 2)
         if template.ram_gb:
             config["memory"] = template.ram_gb * 1024  # Proxmox wants MiB
         self._post(f"/nodes/{self._node}/qemu/{vmid}/config", **config)
@@ -422,6 +425,58 @@ class ProxmoxProvider:
             return
         self._remove_vmid(int(vm["vmid"]))
         add_log(db, instance.id, "vm: stopped and destroyed", level="warn")
+
+    def _start_clone(self, source: int, name: str) -> tuple[int, str]:
+        """Ask for the next free VMID and clone into it. Two workers can be
+        given the same number, and Proxmox refuses the second, so ask again."""
+        for attempt in range(10):
+            vmid = int(self._get("/cluster/nextid"))
+            try:
+                return vmid, self._post(f"/nodes/{self._node}/qemu/{source}/clone", newid=vmid, name=name)
+            except ProxmoxError as exc:
+                if "exist" not in str(exc).lower() or attempt == 9:
+                    raise
+                time.sleep(self._poll)
+        raise ProxmoxError("no free VMID")  # unreachable; keeps the type checker honest
+
+    def lab_memory_gb(self) -> float:
+        """Memory this node has for labs: all of it, less the reserve and less
+        what running VMs that are not labs were given."""
+        total = int((self._get(f"/nodes/{self._node}/status") or {})["memory"]["total"])
+        others = sum(
+            int(vm.get("maxmem") or 0)
+            for vm in self._get(f"/nodes/{self._node}/qemu") or []
+            if vm.get("status") == "running" and not _INSTANCE_NAME.fullmatch(vm.get("name") or "")
+        )
+        return (total - others) / 2**30 - get_settings().host_reserved_ram_gb
+
+    def reconcile(self, db) -> None:
+        """Compare the node with the registry, both ways: a lab VM whose
+        instance is over is removed, and a running instance whose VM is gone is
+        expired so it stops holding quota. A VM this database never heard of is
+        left alone: it may belong to another deployment on the same node."""
+        from sqlalchemy import select
+
+        from ..models import ACTIVE_STATES, Instance, LabTemplate
+
+        vms = self._get(f"/nodes/{self._node}/qemu")
+        if vms is None:
+            return
+        names = {vm.get("name"): int(vm["vmid"]) for vm in vms if _INSTANCE_NAME.fullmatch(vm.get("name") or "")}
+        for name, vmid in sorted(names.items()):
+            row = db.get(Instance, name)
+            if row is None or row.state in ACTIVE_STATES or (row.purpose or "lab") != "lab":
+                continue
+            logger.warning("reconcile: removing orphan VM %s (vmid %s)", name, vmid)
+            self._remove_vmid(vmid)
+            add_log(db, name, f"reconcile: leftover VM {vmid} removed", level="warn")
+        running = select(Instance).join(LabTemplate, LabTemplate.id == Instance.template_id).where(
+            Instance.state == InstanceState.running, LabTemplate.kind.in_(self.kinds), Instance.purpose == "lab"
+        )
+        for row in db.scalars(running).all():
+            if row.id not in names:
+                add_log(db, row.id, "reconcile: VM missing; marking expired", level="warn")
+                row.state = InstanceState.expired
 
     # -- authoring calls (roadmap M5) ----------------------------------------------
 

@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from coordinator import psanalyse  # noqa: E402
-from coordinator.payload import RUN_BAT_PS, build_payload_iso  # noqa: E402
+from coordinator.payload import RUN_BAT, build_payload_iso  # noqa: E402
 from coordinator.pcapparse import NetFacts  # noqa: E402
 from coordinator.verdict import assess  # noqa: E402
 
@@ -151,12 +151,12 @@ def test_the_runner_never_embeds_the_submitted_command():
     RCE against the hypervisor. It must travel as inert bytes.
     """
     # No format placeholder survives, so there is no seam to inject through.
-    assert "{" not in RUN_BAT_PS and "}" not in RUN_BAT_PS
-    assert "payload.ps1" in RUN_BAT_PS
-    assert "powershell.exe" in RUN_BAT_PS
+    assert "{" not in RUN_BAT and "}" not in RUN_BAT
+    assert "monitor.ps1" in RUN_BAT
+    assert "powershell.exe" in RUN_BAT
     # -File, not -Command: the script is read from disk rather than parsed
     # off a command line the batch interpreter has already expanded.
-    assert "-File" in RUN_BAT_PS and "-Command" not in RUN_BAT_PS
+    assert "-File" in RUN_BAT and "-Command" not in RUN_BAT
 
 
 def test_hostile_command_text_reaches_the_iso_verbatim(tmp_path, monkeypatch):
@@ -188,26 +188,3 @@ def test_hostile_command_text_reaches_the_iso_verbatim(tmp_path, monkeypatch):
     assert "calc.exe" not in captured["bat"]
     assert "pwned" not in captured["bat"]
     assert captured["ps1"].startswith(b"\xef\xbb\xbf")   # BOM for powershell.exe
-
-
-def test_file_submissions_still_use_the_plain_runner(tmp_path, monkeypatch):
-    captured = {}
-
-    def fake_run(cmd, **kw):
-        stage = cmd[-1]
-        with open(os.path.join(stage, "run.bat"), encoding="utf-8") as fh:
-            captured["bat"] = fh.read()
-
-        class P:
-            returncode = 0
-            stderr = ""
-        return P()
-
-    monkeypatch.setattr("coordinator.payload.subprocess.run", fake_run)
-    iso_dir = tmp_path / "iso"
-    iso_dir.mkdir()
-    build_payload_iso(b"MZ", "drop per.exe", str(tmp_path), str(iso_dir), "run2")
-
-    assert "start " in captured["bat"]
-    assert "powershell.exe" not in captured["bat"]
-    assert "drop_per.exe" in captured["bat"]   # sanitised, space removed

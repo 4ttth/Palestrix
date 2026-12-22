@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -29,6 +30,8 @@ from ..models import Instance, InstanceState, LabTemplate, as_utc
 from ..providers import active_providers, add_log, provider_for_kind, provider_stop
 
 logger = logging.getLogger("palestrix.reaper")
+
+_REAPER_LOCK = 0x504C5852  # "PLXR"
 
 
 def reap_expired(db: Session, *, now: datetime | None = None) -> list[str]:
@@ -90,6 +93,24 @@ def reconcile(db: Session) -> None:
     db.commit()
 
 
+@contextmanager
+def only_one_reaper(db: Session):
+    """Yields False when another process is already in a pass. Every API worker
+    and the queue worker run this loop; two at once would both destroy the same
+    instance and announce it twice. (SQLite is single-process development.)"""
+    if db.get_bind().dialect.name != "postgresql":
+        yield True
+        return
+    # A dedicated connection: the lock belongs to it, not to the pass's commits.
+    with db.get_bind().connect() as conn:
+        held = bool(conn.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": _REAPER_LOCK}))
+        try:
+            yield held
+        finally:
+            if held:
+                conn.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": _REAPER_LOCK})
+
+
 class ReaperThread(threading.Thread):
     """Sleep-first loop: waits a full interval before the first pass, then
     reaps + reconciles every interval until stopped."""
@@ -108,12 +129,15 @@ class ReaperThread(threading.Thread):
         while not self._halt.wait(self._interval):
             db = SessionLocal()
             try:
-                reaped = reap_expired(db)
-                from ..authoring import idle_authoring
+                with only_one_reaper(db) as mine:
+                    if not mine:
+                        continue
+                    reaped = reap_expired(db)
+                    from ..authoring import idle_authoring
 
-                idle_authoring(db)
-                reconcile(db)
-                dispatch_due_passbacks(db)
+                    idle_authoring(db)
+                    reconcile(db)
+                    dispatch_due_passbacks(db)
                 if reaped:
                     logger.info("reaper: expired %s", ", ".join(reaped))
                     dispatch_pending(SessionLocal())

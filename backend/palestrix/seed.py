@@ -36,6 +36,7 @@ from .models import (
     utcnow,
 )
 from .security import hash_password, sha256_hex
+from .seed_challenges import CHALLENGES
 
 PASSWORD = "palestrix-dev-only!"
 
@@ -202,19 +203,17 @@ def seed() -> None:
             )
             db.add(event)
             db.flush()
-            for title, category, points, flag, award in [
-                ("Cookie Monster's Bakery", "Web", 250, "CLCTF{s3ss10n_cruMbs}", 100),
-                ("Repeating Pad", "Crypto", 200, "CLCTF{x0r_is_n0t_a_vault}", 80),
-                ("Geoguesser: Pampanga", "OSINT", 150, "CLCTF{sisig_capital}", 60),
-            ]:
+            for c in CHALLENGES:
                 db.add(
                     Challenge(
                         event_id=event.id,
-                        title=title,
-                        category=category,
-                        points=points,
-                        flag_hash=sha256_hex(flag),
-                        palestras_award=award,
+                        title=c.title,
+                        category=c.category,
+                        points=c.points,
+                        description=c.description,
+                        nice=c.nice,
+                        flag_hash=sha256_hex(c.flag),
+                        palestras_award=c.award,
                         created_by=users["sir.delacruz"].id,
                     )
                 )

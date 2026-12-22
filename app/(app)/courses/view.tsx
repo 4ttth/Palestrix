@@ -28,6 +28,7 @@ import { AssignmentManager } from "@/components/course/assignment-manager";
 import { AutogradePanel } from "@/components/course/autograde-panel";
 import { CanvasPanel } from "@/components/course/canvas-panel";
 import { Gradebook } from "@/components/course/gradebook";
+import { ClassLaunch } from "@/components/course/class-launch";
 import { RosterPanel } from "@/components/course/roster-panel";
 import { Empty, LoadFailed, Loading } from "@/components/ui/async";
 import { api, ApiError } from "@/lib/api/client";
@@ -297,6 +298,7 @@ export function CoursesView() {
                   course={selected}
                   onChanged={() => void courses.refetch()}
                 />
+                <ClassLaunch key={selected.id} course={selected} templates={labTemplates.data ?? []} />
                 <Card>
                   <CardHeader>
                     <CardTitle>Author a VM lab</CardTitle>

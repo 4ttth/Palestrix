@@ -293,3 +293,19 @@
     animation-delay: 0ms;
   }
 }
+
+/* Record panel of the admin data manager: arrives from the edge it lives on. */
+.plx-drawer[open] {
+  animation: plx-drawer-in 220ms var(--ease-swift) both;
+}
+@keyframes plx-drawer-in {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plx-drawer[open] {
+    animation: none;
+  }
+}

@@ -6,7 +6,8 @@ ISO attached as a CD-ROM. The template runs D:\run.bat at logon (see README).
 
 Two submission kinds share the channel. A file is copied out of the ISO and
 started. A PowerShell command is written to the ISO *as a file* and handed to
-powershell.exe with -File.
+powershell.exe with -File. Both are started by guest_monitor.ps1, which is on
+the same ISO and records what they do.
 
 That distinction is the security boundary, not a style choice. The submitted
 command is attacker-controlled text, and it is never interpolated into run.bat
@@ -34,25 +35,26 @@ def safe_name(filename: str) -> str:
     return cleaned[:96] or "sample.bin"
 
 
+# Fixed text. The sample's sanitised name travels in target.txt and the sample
+# itself as a file; nothing submitted is ever expanded by this batch.
 RUN_BAT = r"""@echo off
 rem PalestrIX sandbox runner. Executed by the template's logon task.
-set SRC=%~dp0sample\{name}
-set DST=%TEMP%\{name}
-copy /y "%SRC%" "%DST%" >nul 2>&1
-cd /d "%TEMP%"
-start "" "%DST%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0monitor.ps1"
 """
 
-# The command itself is not here -- only the fixed name of the file carrying
-# it. Nothing attacker-controlled is ever expanded by this batch file.
-RUN_BAT_PS = r"""@echo off
-rem PalestrIX sandbox runner (PowerShell command submission).
-set SRC=%~dp0sample\{name}
-set DST=%TEMP%\{name}
-copy /y "%SRC%" "%DST%" >nul 2>&1
-cd /d "%TEMP%"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%DST%"
-""".replace("{name}", PS_PAYLOAD_NAME)
+MONITOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guest_monitor.ps1")
+
+# Windows opens files by extension, and samples are often stored without one.
+EXTENSIONS = ((b"MZ", ".exe"), (b"%PDF", ".pdf"), (b"\xd0\xcf\x11\xe0", ".doc"))
+
+
+def runnable_name(filename: str, data: bytes) -> str:
+    name = safe_name(filename)
+    if os.path.splitext(name)[1].lower() in ("", ".bin", ".sample", ".malware", ".vir"):
+        for magic, extension in EXTENSIONS:
+            if data.startswith(magic):
+                return name + extension
+    return name
 
 
 def build_payload_iso(
@@ -73,21 +75,25 @@ def build_payload_iso(
 
     if kind == "powershell":
         name = PS_PAYLOAD_NAME
-        runner = RUN_BAT_PS
         # BOM + CRLF so powershell.exe reads the encoding unambiguously; an
         # obfuscated one-liner often carries non-ASCII that a bare read would
         # mangle into a different script than the analyst submitted.
         text = sample_bytes.decode("utf-8", "replace").replace("\r\n", "\n")
         blob = b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8")
     else:
-        name = safe_name(filename)
-        runner = RUN_BAT.format(name=name)
+        name = runnable_name(filename, sample_bytes)
         blob = sample_bytes
 
     with open(os.path.join(stage, "sample", name), "wb") as fh:
         fh.write(blob)
     with open(os.path.join(stage, "run.bat"), "w", newline="\r\n") as fh:
-        fh.write(runner)
+        fh.write(RUN_BAT)
+    with open(os.path.join(stage, "target.txt"), "w", newline="\r\n") as fh:
+        fh.write(name + "\n")
+    with open(MONITOR, encoding="utf-8") as src, open(
+        os.path.join(stage, "monitor.ps1"), "w", encoding="utf-8-sig", newline="\r\n"
+    ) as dst:
+        dst.write(src.read())
 
     iso_name = f"sbx-{run_id}.iso"
     iso_path = os.path.join(iso_dir, iso_name)

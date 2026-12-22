@@ -11,13 +11,14 @@ kinds); the TTL reaper destroys whatever outlives its expiry
 """
 
 import json
+import logging
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from .. import gamification, grading, schemas
@@ -33,13 +34,16 @@ from ..models import (
     Tenant,
     as_utc,
 )
-from ..orchestration.queue import enqueue
+from ..orchestration.queue import enqueue, waiting_provisions
 from ..providers import add_log, provider_for_kind, provider_stop
 from ..rbac import Principal
 from ..models import User
 from .deps import get_principal, require_capability
 
 router = APIRouter(prefix="/instances", tags=["instances"])
+logger = logging.getLogger("palestrix.instances")
+
+_ADMISSION_LOCK = 0x504C5841  # "PLXA"
 
 
 def _instance_out(db: Session, instance: Instance) -> schemas.InstanceOut:
@@ -110,20 +114,56 @@ def check_tenant_quota(db: Session, tenant: Tenant, template: LabTemplate) -> No
             )
 
 
-@router.post("", response_model=schemas.InstanceOut, status_code=201)
-def launch(
-    body: schemas.InstanceCreateIn,
-    background: BackgroundTasks,
-    principal: Principal = Depends(require_capability("instances:launch")),
-    db: Session = Depends(get_db),
-):
-    template = db.get(LabTemplate, body.template_id) or db.scalar(
-        select(LabTemplate).where(LabTemplate.slug == body.template_id)
+def check_host_memory(db: Session, provider, template: LabTemplate) -> None:
+    """Refuse (409, quota "host_memory") when the labs already admitted plus
+    this one declare more memory than the host has for labs. Declared, not
+    used: memory is never overcommitted, so a lab that starts can always get
+    what it was promised."""
+    settings = get_settings()
+    capacity = getattr(provider, "lab_memory_gb", None)
+    if not callable(capacity) or not settings.host_reserved_ram_gb:
+        return
+    if db.get_bind().dialect.name == "postgresql":
+        # One admission at a time across tenants, until the caller commits.
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ADMISSION_LOCK})
+    try:
+        limit = capacity()
+    except Exception as exc:  # noqa: BLE001 -- the provision will report it properly
+        logger.warning("host memory check skipped: %s", exc)
+        return
+    used = db.scalar(
+        select(func.coalesce(func.sum(LabTemplate.ram_gb), 0))
+        .select_from(Instance)
+        .join(LabTemplate, LabTemplate.id == Instance.template_id)
+        .where(Instance.state.in_(ACTIVE_STATES))
     )
+    if used + template.ram_gb > limit:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={
+                "error": "quota_exceeded",
+                "quota": "host_memory",
+                "limit": max(0, int(limit)),
+                "used": int(used),
+                "requested": template.ram_gb,
+            },
+        )
+
+
+def find_template(db: Session, ref: str) -> LabTemplate:
+    template = db.get(LabTemplate, ref) or db.scalar(select(LabTemplate).where(LabTemplate.slug == ref))
     if template is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such lab template")
     if template.slug.startswith("authoring-base:"):
         raise HTTPException(status.HTTP_409_CONFLICT, "authoring images start through /api/v1/authoring/sessions")
+    return template
+
+
+def launch_instance(
+    db: Session, *, template: LabTemplate, owner_id: str, tenant_id: str | None, ttl_minutes: int | None = None
+) -> Instance:
+    """Admit one launch and queue it. Every path to a running lab comes through
+    here, so quotas and the host's memory are checked in one place."""
     provider = provider_for_kind(template.kind)
     if provider is None:
         raise HTTPException(
@@ -131,25 +171,24 @@ def launch(
             f"no active provider for kind '{template.kind}' "
             "(is the owning plugin enabled?)",
         )
-    if principal.tenant_id is None:
+    if tenant_id is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "account has no tenant; ask an administrator"
         )
-    tenant = db.get(Tenant, principal.tenant_id)
+    tenant = db.get(Tenant, tenant_id)
     if tenant is None or tenant.archived:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "tenant is archived; ask an administrator",
         )
     check_tenant_quota(db, tenant, template)
+    check_host_memory(db, provider, template)
 
-    ttl = min(
-        body.ttl_minutes or template.ttl_minutes_default, template.ttl_minutes_max
-    )
+    ttl = min(ttl_minutes or template.ttl_minutes_default, template.ttl_minutes_max)
     instance = Instance(
         id=new_instance_id(db, "lab"),
         template_id=template.id,
-        owner_id=principal.user_id,
+        owner_id=owner_id,
         tenant_id=tenant.id,
         state=InstanceState.requested,
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=ttl),
@@ -160,7 +199,25 @@ def launch(
     # Inline backend: provisioning completes before we return. Redis backend:
     # the worker picks it up and the client follows the SSE log stream.
     enqueue("instance.provision", instance_id=instance.id)
+    waiting = waiting_provisions() if get_settings().queue_backend == "redis" else []
+    if instance.id in waiting:
+        add_log(db, instance.id, f"queue: number {waiting.index(instance.id) + 1} in line")
+        db.commit()
     db.refresh(instance)
+    return instance
+
+
+@router.post("", response_model=schemas.InstanceOut, status_code=201)
+def launch(
+    body: schemas.InstanceCreateIn,
+    background: BackgroundTasks,
+    principal: Principal = Depends(require_capability("instances:launch")),
+    db: Session = Depends(get_db),
+):
+    template = find_template(db, body.template_id)
+    instance = launch_instance(
+        db, template=template, owner_id=principal.user_id, tenant_id=principal.tenant_id, ttl_minutes=body.ttl_minutes
+    )
     background.add_task(dispatch_pending, SessionLocal())
     return _instance_out(db, instance)
 

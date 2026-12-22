@@ -69,11 +69,48 @@ def run_job_and_dispatch(name: str, kwargs: dict) -> None:
     drop the connection pool it inherited -- see ``_dispose_inherited_pool``.
     """
     _dispose_inherited_pool()
+    if name == "instance.provision":
+        announce_line()  # this one left the line, so everyone behind moved up
     run_job(name, kwargs)
     from ..db import SessionLocal
     from ..events import dispatch_pending
 
     dispatch_pending(SessionLocal())
+
+
+def waiting_provisions(connection=None) -> list[str]:
+    """Instance ids still waiting for a worker, first in line first."""
+    settings = get_settings()
+    if settings.queue_backend != "redis":
+        return []
+    import redis as redis_lib
+    from rq import Queue
+
+    queue = Queue("palestrix", connection=connection or redis_lib.from_url(settings.redis_url))
+    ids = []
+    for queued in queue.jobs:
+        name, kwargs = (list(queued.args) + [None, None])[:2]
+        if name == "instance.provision" and isinstance(kwargs, dict):
+            ids.append(kwargs.get("instance_id"))
+    return [i for i in ids if i]
+
+
+def announce_line() -> None:
+    """Write each waiting student's place in line to their log stream. Never
+    fails a launch or a job: it is information, not work."""
+    from ..db import SessionLocal
+    from ..providers import add_log
+
+    try:
+        waiting = waiting_provisions()
+        if not waiting:
+            return
+        with SessionLocal() as db:
+            for place, instance_id in enumerate(waiting, start=1):
+                add_log(db, instance_id, f"queue: number {place} in line")
+            db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.info("could not announce the queue: %s", exc)
 
 
 def _dispose_inherited_pool() -> None:

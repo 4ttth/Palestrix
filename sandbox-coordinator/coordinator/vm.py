@@ -68,6 +68,15 @@ def pin_to_sandbox_bridge(vmid: int) -> None:
     _qm("set", str(vmid), "--net0", f"e1000,bridge={s.bridge}")
 
 
+def speed_up(vmid: int) -> None:
+    """Every second Windows spends booting is a second not spent watching the
+    sample. The disk is deleted minutes from now, so losing it is no loss."""
+    disk = next(ln for ln in _qm("config", str(vmid)).splitlines() if ln.startswith("sata0: "))
+    volume, *options = disk.split(": ", 1)[1].split(",")
+    options = [o for o in options if not o.startswith("cache=")]
+    _qm("set", str(vmid), "--sata0", ",".join([volume, *options, "cache=unsafe"]), "--cores", "4")
+
+
 def start(vmid: int) -> None:
     _qm("start", str(vmid))
 
@@ -81,7 +90,10 @@ def stop(vmid: int) -> None:
 
 
 def destroy(vmid: int) -> None:
+    """Stop and remove the clone. Stops it first every time: a run that failed
+    early leaves the VM running, and Proxmox refuses to remove a running one."""
     for attempt in range(3):
+        stop(vmid)
         try:
             _qm("destroy", str(vmid), "--purge", "--destroy-unreferenced-disks", "1")
             return
@@ -93,6 +105,17 @@ def destroy(vmid: int) -> None:
 def tap_interface(vmid: int) -> str:
     """The host-side tap for net0 of this VM."""
     return f"tap{vmid}i0"
+
+
+def system_disk(vmid: int) -> str:
+    """Host path of the clone's boot disk, for reading it after the stop."""
+    for line in _qm("config", str(vmid)).splitlines():
+        key, _, value = line.partition(": ")
+        if key == "sata0":
+            return subprocess.run(
+                ["pvesm", "path", value.split(",")[0]], capture_output=True, text=True, timeout=60, check=True
+            ).stdout.strip()
+    raise VmError(f"clone {vmid} has no sata0 disk")
 
 
 def screenshot(vmid: int, out_path: str) -> bool:

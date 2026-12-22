@@ -32,6 +32,7 @@ CAPABILITIES: dict[str, set[Role]] = {
     "sandbox:export": {Role.admin, Role.superadmin},
     "infra:manage": {Role.admin, Role.superadmin},
     "users:manage": {Role.admin, Role.superadmin},
+    "data:manage": {Role.admin, Role.superadmin},
     "plugins:manage": {Role.superadmin},
     "platform:settings": {Role.superadmin},
     "webhooks:manage": {Role.student, Role.teacher, Role.admin, Role.superadmin},

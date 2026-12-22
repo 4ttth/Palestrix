@@ -77,6 +77,9 @@ function apiErrorLabel(status: number, detail: unknown): string {
         used?: number;
         requested?: number;
       };
+      if (d.quota === "host_memory") {
+        return `The lab server is full right now (${d.used ?? "?"} of ${d.limit ?? "?"} GB in use). Try again when another lab ends.`;
+      }
       const noun =
         d.quota === "cpu" ? "vCPU" : d.quota === "ram" ? "RAM (GB)" : "instance";
       const numbers =

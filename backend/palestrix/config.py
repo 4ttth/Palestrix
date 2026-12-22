@@ -107,6 +107,16 @@ class Settings(BaseSettings):
     proxmox_bridge: str = "vmbr0"  # tenant VLAN tags ride on this bridge
     proxmox_timeout_seconds: float = 120.0
     proxmox_iso_storage: str = "local"  # admin ISO uploads forward here
+    # A lab may use this much processor time per vCPU it declares, and yields
+    # to anything of higher weight when the host is busy. Proxmox gives every
+    # other VM, the platform's own included, a weight of 100.
+    proxmox_lab_cpulimit_per_vcpu: float = 1.0
+    proxmox_lab_cpuunits: int = 50
+
+    # Memory kept back for the hypervisor and the platform. A launch is refused
+    # when the labs already admitted plus this one would declare more than the
+    # rest. 0 turns the host check off; tenant quotas still apply.
+    host_reserved_ram_gb: float = 16.0
 
     # Multitenant cloud layer (Phase 7). "local" allocates tenant VLANs and
     # CIDRs in the registry only (the dev/test default and the smallest
@@ -148,6 +158,9 @@ class Settings(BaseSettings):
     docker_memory_limit: str = "512m"
     docker_cpu_limit: str = "1.0"
     docker_network_prefix: str = "net-"  # tenant network: net-<tenant_id>
+    docker_cpu_shares: int = 512  # half the default weight, so the platform wins
+    # Containers of one tenant cannot reach each other unless a lab needs it.
+    docker_allow_inter_container: bool = False
 
     # VirtualBox adapter: the low-spec demonstration path for the "vm" kind
     # (docs/demo-virtualbox.md). Excludes Proxmox: the app refuses to start

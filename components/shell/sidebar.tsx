@@ -13,6 +13,7 @@ import {
   Flag,
   Flask,
   HardDrives,
+  Database,
   IdentificationCard,
   PuzzlePiece,
   GearSix,
@@ -114,6 +115,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const admin: NavItem[] = [
     { href: "/admin/infrastructure", label: "Infrastructure", icon: HardDrives },
     { href: "/admin/users", label: "Users", icon: IdentificationCard },
+    ...(DEMO ? [] : [{ href: "/admin/data", label: "Data", icon: Database }]),
     ...(user.role === "superadmin"
       ? [{ href: "/admin/plugins", label: "Plugins", icon: PuzzlePiece }]
       : []),

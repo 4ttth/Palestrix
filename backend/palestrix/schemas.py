@@ -368,6 +368,22 @@ class InstanceCreateIn(BaseModel):
     ttl_minutes: int | None = Field(default=None, ge=15, le=480)
 
 
+class ClassLaunchIn(BaseModel):
+    template_id: str
+    ttl_minutes: int | None = Field(default=None, ge=15, le=480)
+
+
+class ClassLaunchRowOut(BaseModel):
+    """What happened for one student: ``launched``, ``already_running`` or
+    ``refused`` (with the reason)."""
+
+    user_id: str
+    handle: str
+    outcome: str
+    instance_id: str | None = None
+    reason: str | None = None
+
+
 class InstanceOut(ORMModel):
     id: str
     template_id: str
@@ -576,6 +592,8 @@ class ChallengeIn(BaseModel):
     category: str
     points: int = Field(ge=1, le=1000)
     flag: str = Field(min_length=4)  # hashed at rest, never returned
+    description: str = Field(default="", max_length=20_000)
+    nice: str = Field(default="", max_length=256)
     palestras_award: int = Field(default=0, ge=0, le=1000)
 
 
@@ -585,6 +603,8 @@ class ChallengeOut(ORMModel):
     title: str
     category: str
     points: int
+    description: str = ""
+    nice: str = ""
     solves: int = 0
     first_blood: str | None = None  # handle
     first_blood_at: datetime | None = None

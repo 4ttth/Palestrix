@@ -44,6 +44,30 @@ BASELINE_PORTS = frozenset({
 BASELINE_SUFFIXES = (".local", ".arpa", ".localdomain")
 
 
+# What Windows itself looks up once it believes it has a network. Reported by
+# name but not scored: a sample that only talks to Microsoft looks the same.
+WINDOWS_DOMAINS = (
+    "microsoft.com", "windows.com", "windowsupdate.com", "msftconnecttest.com", "msftncsi.com",
+    "live.com", "msn.com", "bing.com", "msedge.net", "office.com", "office.net", "skype.com",
+    "azureedge.net", "azure.com", "trafficmanager.net", "digicert.com", "onedrive.com",
+    "microsoftonline.com", "s-microsoft.com", "live.net", "akadns.net",
+)
+
+
+# The dead-end network guest_monitor.ps1 sets up. Its gateway and resolver do
+# not exist, so traffic to them is plumbing; what it asks for still counts.
+SANDBOX_NET = ipaddress.ip_network("10.66.6.0/24")
+
+
+def is_plumbing(ip: str) -> bool:
+    return ipaddress.ip_address(ip) in SANDBOX_NET
+
+
+def is_windows_name(qname: str) -> bool:
+    lowered = qname.lower().rstrip(".")
+    return any(lowered == d or lowered.endswith("." + d) for d in WINDOWS_DOMAINS)
+
+
 def is_baseline_dst(ip: str) -> bool:
     """True when the destination is nobody in particular.
 
@@ -131,6 +155,7 @@ def parse(pcap_path: str) -> tuple[NetFacts, list[dict]]:
         )
 
     seen_dns: set[str] = set()
+    windows: set[str] = set()
     seen_conn: set[tuple[str, int]] = set()
     seen_http: set[str] = set()
     seen_sni: set[str] = set()
@@ -169,6 +194,11 @@ def parse(pcap_path: str) -> tuple[NetFacts, list[dict]]:
                     facts.baseline += 1
                     facts.packets -= 1
                     continue
+                if qname and is_windows_name(qname):
+                    windows.add(qname.lower())
+                    facts.baseline += 1
+                    facts.packets -= 1
+                    continue
                 if qname and qname not in seen_dns:
                     seen_dns.add(qname)
                     facts.dns_queries += 1
@@ -178,7 +208,7 @@ def parse(pcap_path: str) -> tuple[NetFacts, list[dict]]:
             if pkt.haslayer(TCP) and pkt.haslayer(IP):
                 tcp, ip = pkt[TCP], pkt[IP]
                 # SYN without ACK == an outbound connection attempt
-                if tcp.flags & 0x02 and not tcp.flags & 0x10:
+                if tcp.flags & 0x02 and not tcp.flags & 0x10 and not is_plumbing(ip.dst):
                     key = (ip.dst, int(tcp.dport))
                     if key not in seen_conn:
                         seen_conn.add(key)
@@ -231,7 +261,7 @@ def parse(pcap_path: str) -> tuple[NetFacts, list[dict]]:
 
             elif pkt.haslayer(UDP) and pkt.haslayer(IP):
                 udp, ip = pkt[UDP], pkt[IP]
-                if int(udp.dport) not in (53, 67, 68, 137, 138, 5355, 1900):
+                if int(udp.dport) not in (53, 67, 68, 137, 138, 5355, 1900) and not is_plumbing(ip.dst):
                     key = (ip.dst, int(udp.dport))
                     if key not in seen_conn:
                         seen_conn.add(key)
@@ -245,6 +275,8 @@ def parse(pcap_path: str) -> tuple[NetFacts, list[dict]]:
                             transport="udp",
                         )
 
+    if windows:
+        note("info", f"ignored {len(windows)} lookup(s) by Windows itself: " + ", ".join(sorted(windows)[:8]))
     if facts.baseline:
         events.append(
             {

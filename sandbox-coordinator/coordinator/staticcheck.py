@@ -6,6 +6,8 @@ import hashlib
 import math
 import re
 
+from .domains import looks_like_domain
+
 MAGIC = [
     (b"MZ", "pe", "Windows executable (PE/MZ)"),
     (b"\x7fELF", "elf", "Linux executable (ELF)"),
@@ -63,12 +65,13 @@ def analyse(filename: str, data: bytes) -> tuple[dict, dict]:
 
     blob = b"\n".join(_strings(data))
     urls = sorted({u.decode("utf-8", "ignore") for u in URL_RE.findall(blob)})[:100]
-    ips = sorted({i.decode() for i in IP_RE.findall(blob)})[:100]
+    # Version numbers (6.0.0.0) look like addresses; no real host ends in .0.
+    ips = sorted({i.decode() for i in IP_RE.findall(blob) if not i.endswith(b".0")})[:100]
     domains = sorted(
         {
             d.decode("utf-8", "ignore").lower()
             for d in DOMAIN_RE.findall(blob)
-            if b"." in d and not d.replace(b".", b"").isdigit()
+            if looks_like_domain(d.decode("utf-8", "ignore"))
         }
     )[:100]
 

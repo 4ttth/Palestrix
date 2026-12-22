@@ -18,7 +18,7 @@ import time
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, status
 
-from . import archive, psanalyse, vm
+from . import archive, guesttrace, psanalyse, vm
 from .capture import Capture
 from .config import get_settings
 from .payload import build_payload_iso
@@ -147,7 +147,7 @@ def detonate(
     pcap_path = os.path.join(workdir, "capture.pcap")
     shot_path = os.path.join(workdir, "console.ppm")
     capture: Capture | None = None
-    ran = False
+    trace = b""
 
     # The wall clock starts here, not at vm.start: a slow clone is still time
     # the run is burning, and the ceiling is a promise about the whole run.
@@ -164,6 +164,7 @@ def detonate(
         vm.clone_template(vmid, f"sbx-{run_id}")
         vm.pin_to_sandbox_bridge(vmid)
         vm.attach_payload(vmid, iso_name)
+        vm.speed_up(vmid)
         sys_event(
             "info",
             f"cloned template {settings.template_vmid} to throwaway VM {vmid}",
@@ -175,7 +176,6 @@ def detonate(
             capture = Capture(vm.tap_interface(vmid), pcap_path)
 
         vm.start(vmid)
-        ran = True
         started = time.time()
         # The tap only exists once the VM is running.
         if capture is not None:
@@ -213,6 +213,11 @@ def detonate(
             "ok",
             f"detonation window closed after {int(time.time() - started)}s",
         )
+        # Before the destroy: the log exists only on the clone's disk.
+        try:
+            trace = guesttrace.read_trace(vm.system_disk(vmid))
+        except Exception as exc:  # noqa: BLE001 - the report says it did not run
+            sys_event("warn", f"could not read the guest's activity log: {exc}")
     except Exception as exc:  # noqa: BLE001 - surfaced to the analyst
         sys_event("alert", f"detonation aborted: {exc}")
     finally:
@@ -232,13 +237,17 @@ def detonate(
         from .pcapparse import NetFacts
 
         net = NetFacts()
+    guest, guest_events = guesttrace.parse(trace)
+    events.extend(guest_events)
     events.extend(net_events)
+    # That the VM booted does not mean the sample ran.
+    ran = guest.started
 
     scored = assess(
         static, net, ran,
-        extra_score=extra_score,
-        extra_mitre=extra_mitre,
-        extra_reasons=extra_reasons,
+        extra_score=extra_score + guest.score,
+        extra_mitre=extra_mitre + tuple(guest.mitre),
+        extra_reasons=extra_reasons + tuple(guest.reasons),
     )
 
     iocs = {

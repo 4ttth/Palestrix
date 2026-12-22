@@ -307,10 +307,20 @@ export type ChallengeOut = {
   title: string;
   category: string;
   points: number;
+  description: string;
+  nice: string;
   solves: number;
   first_blood: string | null;
   first_blood_at: string | null;
   solved: boolean;
+};
+
+export type ClassLaunchRowOut = {
+  user_id: string;
+  handle: string;
+  outcome: "launched" | "already_running" | "refused";
+  instance_id: string | null;
+  reason: string | null;
 };
 
 export type FlagResultOut = {
@@ -731,3 +741,43 @@ export interface AuthoringSaveIn {
   ttl_minutes_default: number;
   ttl_minutes_max: number;
 }
+
+// -- admin data manager (backend/palestrix/data_admin.py) -----------------------
+
+export type DataTable = { name: string; label: string; group: string; rows: number; allow: string[] };
+export type DataField = {
+  name: string;
+  label: string;
+  kind: "text" | "longtext" | "integer" | "boolean" | "choice" | "datetime" | "date" | "json";
+  choices: string[] | null;
+  references: string | null;
+  required: boolean;
+  nullable: boolean;
+  default: unknown;
+  max_length: number | null;
+  can_create: boolean;
+  can_update: boolean;
+  /** Write-only: a password or a flag. */
+  secret: boolean;
+  help?: string;
+};
+export type DataSchema = {
+  name: string;
+  label: string;
+  group: string;
+  key: string;
+  title: string;
+  allow: string[];
+  why: string;
+  note: string;
+  fields: DataField[];
+  referenced_by: { table: string; label: string; field: string; as: string | null }[];
+};
+export type DataRow = Record<string, unknown>;
+export type DataPage = { total: number; rows: DataRow[]; names: Record<string, Record<string, string>> };
+export type DataImpact = {
+  title: string;
+  also_deletes: { label: string; count: number }[];
+  clears_links: number;
+  blocked: string[];
+};

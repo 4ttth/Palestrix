@@ -68,6 +68,11 @@ class DockerProvider:
         version = self._run(["version", "--format", "{{.Server.Version}}"]).strip()
         return f"docker daemon reachable, server version {version or 'unknown'}"
 
+    def lab_memory_gb(self) -> float:
+        """Memory the host has for labs, after the reserve."""
+        total = int(self._run(["info", "--format", "{{.MemTotal}}"]).strip())
+        return total / 2**30 - get_settings().host_reserved_ram_gb
+
     # -- helpers ---------------------------------------------------------------
 
     def _container_for(self, instance_id: str) -> str | None:
@@ -91,6 +96,8 @@ class DockerProvider:
             ]
             # The tenant fixes the network: its CIDR pins the bridge subnet
             # (docs/ephemeral-lifecycle.md §Multitenancy invariants).
+            if not settings.docker_allow_inter_container:
+                args += ["--opt", "com.docker.network.bridge.enable_icc=false"]
             tenant = db.get(Tenant, instance.tenant_id)
             if tenant is not None and tenant.network_cidr:
                 args += ["--subnet", tenant.network_cidr]
@@ -144,6 +151,8 @@ class DockerProvider:
                 settings.docker_memory_limit,
                 "--cpus",
                 settings.docker_cpu_limit,
+                "--cpu-shares",
+                str(settings.docker_cpu_shares),
                 "-P",  # publish exposed ports on ephemeral host ports
                 image,
             ]
