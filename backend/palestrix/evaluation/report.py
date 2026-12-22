@@ -50,7 +50,12 @@ def describe(values: list[float]) -> dict:
     return {k: round(v, 4) if isinstance(v, float) else v for k, v in out.items()}
 
 
-def replicate_row(rep: dict) -> dict:
+def above_idle(value: float | None, idle: float | None) -> float | None:
+    """Percentage deviation from the idle baseline (the paper's page 41)."""
+    return round((value - idle) / idle * 100, 2) if value is not None and idle else None
+
+
+def replicate_row(rep: dict, baseline: dict) -> dict:
     ran = [i for i in rep["instances"] if i["outcome"] == "ran"]
     prov = describe([i["provisioning_s"] for i in ran])
     recl = describe([i["reclamation_s"] for i in ran])
@@ -74,16 +79,23 @@ def replicate_row(rep: dict) -> dict:
         "reclamation_max_s": recl["max"],
         "cpu_mean_percent": cpu["mean"],
         "cpu_max_percent": cpu["max"],
+        "cpu_above_idle_percent": above_idle(cpu["mean"], baseline.get("cpu_mean")),
         "mem_mean_gb": mem["mean"],
         "mem_max_gb": mem["max"],
+        "mem_above_idle_percent": above_idle(mem["mean"], baseline.get("mem_mean_gb")),
+        "isolation_checks": len(rep.get("isolation", [])),
+        "isolation_breaches": sum(bool(i["connected"]) for i in rep.get("isolation", [])),
     }
 
 
 MEASURES = ("provisioning_s", "reclamation_s")
+# Host load has one value per replicate, so it exists only at that level.
+LOAD_MEASURES = ("cpu_mean_percent", "cpu_max_percent", "cpu_above_idle_percent",
+                 "mem_mean_gb", "mem_max_gb", "mem_above_idle_percent")
 
 
-def descriptives(reps: list[dict]) -> list[dict]:
-    """Per scenario and latency, at two levels. Instances launched together
+def descriptives(reps: list[dict], baseline: dict) -> list[dict]:
+    """Per scenario and measure. Latencies come at two levels. Instances launched together
     share a host and a moment, so they are not independent observations: the
     ``replicate`` rows (one median per replicate) are the ones whose n is the
     number of independent runs."""
@@ -98,6 +110,10 @@ def descriptives(reps: list[dict]) -> list[dict]:
                          **describe([v for values in per_rep for v in values])})
             rows.append({"scenario": scenario, "measure": measure, "level": "replicate",
                          **describe([statistics.median(values) for values in per_rep if values])})
+        loads = [replicate_row(r, baseline) for r in mine]
+        for measure in LOAD_MEASURES:
+            rows.append({"scenario": scenario, "measure": measure, "level": "replicate",
+                         **describe([load[measure] for load in loads])})
     return rows
 
 
@@ -110,13 +126,20 @@ def _write(path: Path, rows: list[dict], stamp: dict) -> None:
         writer.writerows({**stamp, **row} for row in rows)
 
 
-def write_results(folder: Path, reps: list[dict], stamp: dict) -> None:
+def write_results(folder: Path, reps: list[dict], stamp: dict, baseline: dict) -> None:
     """``stamp`` (run id, grade, adapter, host) goes on every row of every
     file, so a figure stays traceable even when its CSV is copied elsewhere."""
     reps = sorted(reps, key=lambda r: r["order"])
     key = lambda r: {"scenario": r["scenario"], "replicate": r["replicate"]}  # noqa: E731
     _write(folder / "instances.csv", [{**key(r), **i} for r in reps for i in r["instances"]], stamp)
-    _write(folder / "replicates.csv", [replicate_row(r) for r in reps], stamp)
-    _write(folder / "descriptives.csv", descriptives(reps), stamp)
+    _write(folder / "replicates.csv", [replicate_row(r, baseline) for r in reps], stamp)
+    _write(folder / "descriptives.csv", descriptives(reps, baseline), stamp)
+    _write(folder / "isolation.csv", [{**key(r), **i} for r in reps for i in r.get("isolation", [])], stamp)
+    _write(folder / "baseline.csv", [{
+        "minutes": round((baseline["to"] - baseline["from"]) / 60, 1), "samples": baseline["samples"],
+        "cpu_mean_percent": baseline["cpu_mean"], "cpu_sd": baseline["cpu_sd"],
+        "mem_mean_gb": baseline["mem_mean_gb"], "mem_sd_gb": baseline["mem_sd_gb"],
+        **{f"containers_{k}": v for k, v in baseline["containers"].items()},
+    }], stamp)
     _write(folder / "host_samples.csv", [{**key(r), **s} for r in reps for s in r["host_samples"]], stamp)
     _write(folder / "container_samples.csv", [{**key(r), **s} for r in reps for s in r["container_samples"]], stamp)

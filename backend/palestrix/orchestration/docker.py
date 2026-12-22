@@ -32,7 +32,7 @@ from typing import BinaryIO, Callable
 
 from ..config import get_settings
 from ..models import ACTIVE_STATES, Instance, InstanceState, Tenant
-from ..providers import add_log
+from ..providers import add_log, connect_script
 from ..storage import get_storage
 
 logger = logging.getLogger("palestrix.docker")
@@ -325,6 +325,28 @@ class DockerProvider:
             ).strip()
             observed[path] = out.split()[0] if out else None
         return observed
+
+    # -- isolation probe (Track A) -----------------------------------------------
+
+    def lab_address(self, db, instance) -> tuple[str, int]:
+        """The container's own address on its tenant bridge, and the port
+        behind the one published to the student."""
+        cid = self._container_for(instance.id)
+        if cid is None:
+            raise DockerError("container not found")
+        ip = self._run(["inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", cid]).strip()
+        for line in self._run(["port", cid]).splitlines():
+            inner, _, outer = line.partition(" -> ")
+            if outer.endswith(f":{instance.port}"):
+                return ip, int(inner.split("/")[0])
+        raise DockerError(f"port {instance.port} is not published")
+
+    def can_connect(self, db, instance, host: str, port: int) -> bool:
+        """Whether a program inside the lab can open a TCP connection."""
+        cid = self._container_for(instance.id)
+        if cid is None:
+            raise DockerError("container not found")
+        return self._run(["exec", cid, "sh", "-c", connect_script(host, port)]).strip() == "open"
 
     def stop(self, db, instance) -> None:
         cid = self._container_for(instance.id)

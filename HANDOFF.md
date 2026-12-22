@@ -68,8 +68,8 @@ testing on the Proxmox host changed.
    `sudo` prefix when matching, or grant a narrow sudoers rule on authored templates.
 4. **After the CI workflow is on `master`:** protect the branch and require the check named
    **"CI passed"**.
-5. **Track A workload sizes:** the numbers in `backend/track-a.example.toml` are placeholders. Set
-   them to what the paper's Appendix C states, and decide how to describe the idle margins.
+5. **Track A workload sizes:** the numbers in `backend/track-a.example.toml` are placeholders. The
+   paper gives none, so decide them, state them there, and decide how to describe the idle margins.
 6. **Cloudflare upload cap:** if the API sits behind Cloudflare, set
    `PALESTRIX_COURSE_FILE_MAX_MB=95`, because the 100 MB proxy body limit would cut larger uploads
    off. This is noted in the install docs.

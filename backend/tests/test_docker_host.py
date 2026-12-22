@@ -135,6 +135,24 @@ def test_a_web_lab_gets_an_address_and_the_size_it_declared(client, teacher):
     assert run[-1].endswith(f":1.0-{template_id[:8]}")
 
 
+def test_the_isolation_probe_runs_inside_the_lab(client):
+    class Lab(Cli):
+        answer = "open\n"
+
+        def __call__(self, args, input_bytes=None):
+            super().__call__(args)
+            return {"ps": "c0ffee\n", "inspect": "172.20.1.2\n", "exec": self.answer,
+                    "port": "443/tcp -> 10.24.0.10:32769\n80/tcp -> 10.24.0.10:32768\n"}[args[0]]
+
+    cli, lab = Lab(), Instance(id="lab-1", port=32768)
+    provider = DockerProvider(runner=cli)
+    assert provider.lab_address(None, lab) == ("172.20.1.2", 80)
+    assert provider.can_connect(None, lab, "172.20.2.2", 80) is True
+    assert "172.20.2.2" in cli.named("exec")[0][-1]
+    Lab.answer = "closed\n"
+    assert provider.can_connect(None, lab, "172.20.2.2", 80) is False
+
+
 def test_a_container_that_dies_at_once_is_a_failed_launch(client, teacher):
     cli = Cli(running="false")
     with pytest.raises(DockerError, match="bad config"):

@@ -101,13 +101,16 @@ def test_waiting_students_are_told_their_place(client, teacher, student, monkeyp
 class Node:
     """A PVE node with a VM list, enough for cloning and reconciling."""
 
-    def __init__(self, vms, taken=0):
-        self.vms, self.taken, self.calls = vms, taken, []
+    def __init__(self, vms, taken=0, locked=0, no_worker=0):
+        self.vms, self.taken, self.locked, self.no_worker, self.calls = vms, taken, locked, no_worker, []
 
     def __call__(self, request):
         path = request.url.path.removeprefix("/api2/json")
         self.calls.append((request.method, path, request.content.decode()))
         ok = lambda data: httpx.Response(200, json={"data": data})  # noqa: E731
+        if request.method == "POST" and self.no_worker:
+            self.no_worker -= 1
+            return httpx.Response(500, json={"message": "got no worker upid - start worker failed\n", "data": None})
         if path == "/cluster/nextid":
             return ok(str(200 + sum(p.endswith("/clone") for _, p, _ in self.calls)))
         if path.endswith("/clone") and self.taken:
@@ -117,6 +120,9 @@ class Node:
             return ok({"memory": {"total": 128 * 2**30}})
         if path == "/nodes/pve/qemu":
             return ok(self.vms)
+        if path.endswith("/status") and "/tasks/" in path and self.locked:
+            self.locked -= 1
+            return ok({"status": "stopped", "exitstatus": "can't lock file '/var/lock/qemu-server/lock-200.conf' - got timeout"})
         if path.endswith("/status") and "/tasks/" in path:
             return ok({"status": "stopped", "exitstatus": "OK"})
         return ok("UPID:x")
@@ -135,11 +141,20 @@ def test_lab_memory_leaves_out_the_reserve_and_other_vms():
 
 
 def test_two_workers_given_the_same_vmid_do_not_fail_the_launch():
-    node = Node([], taken=1)
-    vmid, _ = node.provider()._start_clone(8001, "lab-1234")
-    assert vmid == 201
-    with pytest.raises(ProxmoxError):
-        Node([], taken=99).provider()._start_clone(8001, "lab-1234")
+    # Refused at once, or inside the task when both asked in the same moment.
+    assert Node([], taken=1).provider()._clone(8001, "lab-1234") == 201
+    assert Node([], locked=1).provider()._clone(8001, "lab-1234") == 201
+    for never in (Node([], taken=99), Node([], locked=99)):
+        with pytest.raises(ProxmoxError):
+            never.provider()._clone(8001, "lab-1234")
+
+
+def test_a_task_proxmox_could_not_start_is_asked_for_again():
+    node = Node([], no_worker=2)
+    node.provider().start(200)
+    assert sum(m == "POST" for m, _, _ in node.calls) == 3
+    with pytest.raises(ProxmoxError, match="start worker failed"):
+        Node([], no_worker=99).provider().start(200)
 
 
 def test_reconcile_removes_orphans_and_frees_the_quota_of_missing_vms(client, teacher, student):
