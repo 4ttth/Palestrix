@@ -18,7 +18,7 @@ _ERROR_STATUS = {
     "unsupported": status.HTTP_409_CONFLICT,
     "scopes": status.HTTP_409_CONFLICT,
     "hook": status.HTTP_409_CONFLICT,
-    "config": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "config": 422,
 }
 
 

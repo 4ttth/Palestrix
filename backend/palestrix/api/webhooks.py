@@ -24,7 +24,7 @@ def subscribe(
     unknown = set(body.events) - EVENT_TYPES
     if unknown:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             f"unknown event types: {sorted(unknown)}",
         )
     # Refuse an unreachable-by-policy target here, where the person can
@@ -34,7 +34,7 @@ def subscribe(
     try:
         validate_webhook_url(body.url)
     except UnsafeWebhookTarget as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
+        raise HTTPException(422, str(exc))
     sub = WebhookSubscription(
         owner_id=principal.user_id,
         url=body.url,

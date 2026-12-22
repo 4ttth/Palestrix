@@ -1,6 +1,7 @@
 """M5: the Proxmox calls lab authoring needs (docs/roadmap-authoring-and-courses.md),
 each against an httpx.MockTransport so no test needs a real cluster."""
 
+import re
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -8,6 +9,7 @@ import httpx
 import pytest
 
 from palestrix.orchestration.proxmox import AGENT_OUTPUT_CAP, ProxmoxError, ProxmoxProvider, parse_ausearch
+from palestrix.providers import MissingPrivilege
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ausearch-sample.txt"
 
@@ -149,3 +151,41 @@ def test_check_reports_missing_authoring_privileges(monkeypatch):
 
     c = Cluster(perms=None)  # the API refuses the question: no false alarm
     assert "lab authoring needs" not in c.provider().check()
+
+
+def _refusing(status: int, reason: str) -> ProxmoxProvider:
+    def handler(request):
+        return httpx.Response(status, extensions={"reason_phrase": reason.encode()})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="https://pve:8006/api2/json")
+    return ProxmoxProvider(client=client, poll_seconds=0)
+
+
+@pytest.mark.parametrize(
+    "reason,lacks",
+    [
+        ("Permission check failed (/vms/8101, VM.Snapshot)", "lacks VM.Snapshot ("),
+        ("Permission check failed (/vms/8101, VM.GuestAgent.Audit|VM.GuestAgent.Unrestricted)",
+         "lacks VM.GuestAgent.Audit or VM.GuestAgent.Unrestricted ("),
+        ("Permission check failed", "lacks a privilege this call needs ("),
+    ],
+)
+def test_a_403_names_the_missing_privilege(reason, lacks):
+    with pytest.raises(MissingPrivilege, match=re.escape(lacks)) as caught:
+        _refusing(403, reason).snapshot(8101, "unsolved")
+    assert isinstance(caught.value, ProxmoxError)  # existing handlers still catch it
+
+
+def test_other_failures_are_not_privilege_errors():
+    with pytest.raises(ProxmoxError) as caught:
+        _refusing(500, "VM is locked (backup)").snapshot(8101, "unsolved")
+    assert not isinstance(caught.value, MissingPrivilege)
+
+
+def test_discard_clone_only_removes_the_vm_it_was_told_about():
+    c = Cluster()
+    c.provider().discard_clone(8101, "authored-hello-1-0")  # no VM by that name
+    c.provider().discard_clone(8100, "author-lab-7")  # that name has another vmid
+    assert c.calls("DELETE") == []
+    c.provider().discard_clone(8101, "author-lab-7")
+    assert [p for p, _ in c.calls("DELETE")] == ["/nodes/pve/qemu/8101"]

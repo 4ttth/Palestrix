@@ -115,15 +115,15 @@ def submit_sample(
     limit = settings.sandbox_max_sample_mb * 1024 * 1024
     if file.size is not None and file.size > limit:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            413,
             f"sample exceeds the {settings.sandbox_max_sample_mb} MB limit",
         )
     data = file.file.read()
     if len(data) == 0:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "empty submission")
+        raise HTTPException(422, "empty submission")
     if len(data) > limit:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            413,
             f"sample exceeds the {settings.sandbox_max_sample_mb} MB limit",
         )
 
@@ -160,11 +160,11 @@ def submit_command(
     command = body.command.strip()
     if not command:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "empty command"
+            422, "empty command"
         )
     if len(command) > settings.sandbox_max_command_chars:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            413,
             f"command exceeds the {settings.sandbox_max_command_chars} character limit",
         )
 

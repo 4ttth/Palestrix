@@ -7,7 +7,7 @@ import pytest
 from palestrix.authoring import SEAL
 from palestrix.db import SessionLocal
 from palestrix.models import GradingScheme, LabTemplate, RubricItem
-from palestrix.providers import DemoProvider, register_provider
+from palestrix.providers import DemoProvider, MissingPrivilege, register_provider
 
 from test_authoring_capture import CapturingVm
 
@@ -25,6 +25,9 @@ class SavingVm(CapturingVm):
 
     def clone_from_snapshot(self, src, snapname, newid, name):
         self.calls.append(("clone", src, snapname, newid, name))
+
+    def discard_clone(self, vmid, name):
+        self.calls.append(("discard", vmid, name))
 
     def shutdown(self, vmid):
         self.calls.append(("shutdown", vmid))
@@ -148,4 +151,23 @@ def test_lab_question_weight_must_equal_authored_total(client, teacher, student,
         {"kind": "text", "weight_percent": 50},
     ]}, headers=teacher)
     assert right.status_code == 200, right.text
+    client.delete(base, headers=teacher)
+
+
+def test_failed_save_discards_its_clone_and_can_be_retried(client, teacher, savevm, monkeypatch):
+    base, ids = _solved_session(client, teacher, savevm)
+    seal_attempts = []
+
+    def no_exec(vmid, argv, timeout=60):
+        seal_attempts.append(vmid)
+        raise MissingPrivilege("the Proxmox API token lacks VM.GuestAgent.Unrestricted")
+
+    with monkeypatch.context() as m:
+        m.setattr(savevm, "agent_exec", no_exec)
+        assert _save(client, teacher, base, ids, name="retry-lab").json()["state"] == "failed"
+    assert seal_attempts == [8100]  # a missing privilege is not worth waiting out
+    assert ("discard", 8100, "authored-retry-lab-1-0") in savevm.calls
+    assert not any(c[0] == "template" for c in savevm.calls)
+
+    assert _save(client, teacher, base, ids, name="retry-lab").json()["state"] == "saved"
     client.delete(base, headers=teacher)

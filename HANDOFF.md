@@ -1,14 +1,16 @@
 # Handoff: roadmap build (assignment pages and lab authoring)
 
-Written 2026-12-22. Covers the work on branch `build-plan-courses`, which implements
-milestones M1–M10 of [docs/roadmap-authoring-and-courses.md](docs/roadmap-authoring-and-courses.md).
+Written 2026-12-22, updated the same day. Milestones M1–M10 of
+[docs/roadmap-authoring-and-courses.md](docs/roadmap-authoring-and-courses.md) are merged to `master`
+([PR 13](https://github.com/4ttth/Palestrix/pull/13)). Branch `follow-ups-roadmap` holds the
+follow-ups listed below.
 
 ## Where things stand
 
-- **Branch:** `build-plan-courses`, cut from `master` at 5c66ee4. It has 12 commits (M1–M10, an
-  LF-pinning commit, and a passback test). **Not pushed, and there's no PR.**
-- **Backend tests:** 232 passed (`backend/.venv/Scripts/python -m pytest -q` from `backend/`).
-  The baseline before this work was 174.
+- **M1–M10:** merged to `master` as 725710f.
+- **Follow-ups:** on branch `follow-ups-roadmap`, not merged.
+- **Backend tests:** run `python -m pytest -q` from `backend/`. The plugin tests need
+  `pip install -e plugins/palestrix-provider-demo` first.
 - **Frontend:** `tsc --noEmit` is clean, and `npm run build:works` (static demo export) is green.
 - **Ledger:** PLAN.md has a progress-log entry per milestone, and the roadmap's status line reads
   "Built", with every milestone box ticked.
@@ -57,7 +59,8 @@ milestones M1–M10 of [docs/roadmap-authoring-and-courses.md](docs/roadmap-auth
    audited templates have none. So a command the teacher ran with `sudo` can't be repeated by a
    student, and the rubric item can't be earned. Options: drop sudo-prefixed candidates, strip the
    `sudo` prefix when matching, or grant a narrow sudoers rule on authored templates.
-4. **Push and open a PR** for `build-plan-courses` when you're happy with it.
+4. **After the CI workflow is on `master`:** protect the branch and require the check named
+   **"CI passed"**.
 5. **Cloudflare upload cap:** if the API sits behind Cloudflare, set
    `PALESTRIX_COURSE_FILE_MAX_MB=95`, because the 100 MB proxy body limit would cut larger uploads
    off. This is noted in the install docs.
@@ -72,14 +75,26 @@ milestones M1–M10 of [docs/roadmap-authoring-and-courses.md](docs/roadmap-auth
 - Publishing a rubric with command items on a non-audited template is refused with **422** (the
   spec didn't fix a code).
 
-## Known issues not fixed
+## Follow-ups done on `follow-ups-roadmap`
 
-- **Lab TTL shows 00:00:00 outside UTC on SQLite.** SQLite returns naive datetimes, so the countdown
-  is wrong when the browser isn't in UTC. This predates this work; Postgres isn't affected.
-- `HTTP_422_UNPROCESSABLE_ENTITY` deprecation warnings from Starlette (26 warnings in the suite). Harmless.
-- The `geist` and `three` npm dependencies are unused and could be removed.
-- **The repo has no CI.** The global "GitHub → CI → Cloudflare" pipeline (ci.yml / deploy.yml /
-  rollback.yml) hasn't been set up here yet.
+- **Missing Proxmox privilege:** authoring calls answer 503 and name the privilege (for example
+  `VM.Snapshot`) instead of a generic 502. Save also stops at once instead of retrying for minutes.
+- **Failed saves clean up:** a save that failed after cloning left a half-built VM carrying the
+  template's name, which a retry could then pick up instead of the real template. The clone is now
+  removed, and only if both its VMID and its name match.
+- **Countdowns outside UTC:** every timestamp column uses `UTCDateTime`, so the API always sends a
+  zone, on SQLite too. No migration is needed. A test fails if a plain `DateTime` column is added.
+- **Dependencies:** removed the unused `geist` and `three`; updated Next.js (15.5.20 to 15.5.31),
+  `sharp`, `postcss` and others. `npm audit` went from 6 findings (1 critical) to 0. The `overrides`
+  entry in package.json exists because Next pins an older `postcss`.
+- **CI:** `.github/workflows/ci.yml` runs the type check, both builds, Python lint (`ruff.toml`:
+  real mistakes only) and both Python test suites on 3.12, with "CI passed" as the one required check.
+
+## Known gaps
+
+- **No deploy or rollback workflow.** Production is the Proxmox host behind a tunnel, not Cloudflare
+  Workers, so the usual `wrangler` pipeline doesn't fit. How this repo should deploy is undecided.
+- **No JavaScript lint or format check** in CI: the repo has no ESLint or Prettier setup.
 
 ## Local-only files (not committed; don't commit)
 
@@ -91,6 +106,4 @@ milestones M1–M10 of [docs/roadmap-authoring-and-courses.md](docs/roadmap-auth
 
 ## Where to start next
 
-1. Read the roadmap's risk table. One small item left there: when a capture fails because a
-   Proxmox privilege is missing, return 503 naming that privilege instead of a generic error.
-2. Do owner actions 1–3. Real hardware will be the first real test of M5–M8.
+Do owner actions 1–3. Real hardware will be the first real test of M5–M8.

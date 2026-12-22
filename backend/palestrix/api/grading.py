@@ -102,13 +102,13 @@ def create_scheme(
     if kind == "diff":
         if template.kind != "container" or not template.archive_key:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 "diff schemes need a container template with a build archive "
                 "(VM templates use winfile mode)",
             )
         if finished is None:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 "diff schemes require the finished system's archive",
             )
         storage = get_storage()
@@ -118,7 +118,7 @@ def create_scheme(
         try:
             specs, analysis = analyze_archives(unfinished_bytes, finished_bytes)
         except ValueError as exc:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
+            raise HTTPException(422, str(exc))
         scheme.finished_archive_key = storage.put(
             "lab-archives",
             f"grading/{scheme.id}/finished/{finished.filename}",
@@ -179,13 +179,13 @@ def set_weights(
     unknown = set(body.weights) - set(items)
     if unknown:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             f"unknown rubric items: {sorted(unknown)}",
         )
     for item_id, weight in body.weights.items():
         if not 0 <= weight <= 100:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "weights are 0-100 percent"
+                422, "weights are 0-100 percent"
             )
         items[item_id].weight_percent = weight
     db.commit()
@@ -220,7 +220,7 @@ def publish_scheme(
         template = db.get(LabTemplate, scheme.lab_template_id)
         if template is None or not template.audited:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 "this rubric checks commands, but its lab template is not an audited one "
                 "(auditd, no student root; docs/lab-vm-templates.md)",
             )
