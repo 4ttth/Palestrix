@@ -53,7 +53,8 @@ The reference workstation already has its settings: [`docker.toml`](../deploy/tr
    [`deploy/track-a/measured-host.sh`](../deploy/track-a/measured-host.sh) there with the platform's public
    key. The key can take measurements and do nothing else.
 5. For a Proxmox run, give every evaluation tenant's VLAN a gateway and DHCP
-   ([lab-networking.md](lab-networking.md)). Without them the labs never get an address.
+   ([lab-networking.md](lab-networking.md)), or the labs never get an address. On the reference
+   workstation, [`deploy/track-a/tenant-networks.sh`](../deploy/track-a/tenant-networks.sh) does it.
 6. Check the setup. This takes seconds and launches nothing:
 
    ```bash
