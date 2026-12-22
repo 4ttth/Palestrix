@@ -25,6 +25,20 @@ logger = logging.getLogger("palestrix.migrations")
 _LOCK_KEY = 0x504C584D
 
 
+def add_column_ddl(table, column, dialect) -> str:
+    ddl = f"ALTER TABLE {table.name} ADD COLUMN {column.name} {column.type.compile(dialect)}"
+    if not column.nullable and column.default is not None:
+        literal = column.default.arg
+        if isinstance(literal, bool):
+            # Not 1/0: PostgreSQL refuses an integer default on a boolean.
+            ddl += f" DEFAULT {'TRUE' if literal else 'FALSE'}"
+        elif isinstance(literal, str):
+            ddl += " DEFAULT '" + literal.replace("'", "''") + "'"
+        elif isinstance(literal, (int, float)):
+            ddl += f" DEFAULT {literal}"
+    return ddl
+
+
 def upgrade(engine: Engine) -> list[str]:
     """Add model columns missing from existing tables. Returns the applied
     statements (empty when the schema is already current)."""
@@ -49,18 +63,7 @@ def upgrade(engine: Engine) -> list[str]:
             for column in table.columns:
                 if column.name in present:
                     continue
-                ddl = (
-                    f"ALTER TABLE {table.name} ADD COLUMN "
-                    f"{column.name} {column.type.compile(engine.dialect)}"
-                )
-                if not column.nullable and column.default is not None:
-                    literal = column.default.arg
-                    if isinstance(literal, bool):
-                        literal = 1 if literal else 0
-                    if isinstance(literal, str):
-                        literal = "'" + literal.replace("'", "''") + "'"
-                    if isinstance(literal, (int, float, str)):
-                        ddl += f" DEFAULT {literal}"
+                ddl = add_column_ddl(table, column, engine.dialect)
                 try:
                     conn.execute(text(ddl))
                 except Exception as exc:  # another writer got there first
