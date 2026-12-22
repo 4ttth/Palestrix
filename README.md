@@ -23,7 +23,7 @@ this codebase and that paper disagree, the paper wins.
 
 All eight development increments are functionally built, plus the
 assignment-page and lab-authoring block ([roadmap](docs/roadmap-authoring-and-courses.md)),
-and the backend suite passes **253 tests**. What remains is the evaluation apparatus the study
+and the backend suite passes **261 tests**. What remains is the evaluation apparatus the study
 requires — Track A runs on the reference host and the ISO/IEC 25010 questionnaire —
 neither of which is done yet. See [PLAN.md §6](PLAN.md).
 
@@ -40,7 +40,7 @@ neither of which is done yet. See [PLAN.md §6](PLAN.md).
 | — | Assignment pages, student deadlines, teacher VM lab authoring ([roadmap](docs/roadmap-authoring-and-courses.md)) | Built; authoring image unreviewed on hardware |
 | — | Track A performance harness ([runbook](docs/track-a-harness.md)) | Built; not yet run on the reference host |
 | — | **ISO/IEC 25010 instrument** | **Not started** |
-| — | **VirtualBox demo adapter** (low-spec demo path) | **Not started** |
+| — | VirtualBox demo adapter ([runbook](docs/demo-virtualbox.md)) | Built; not yet tried with a real guest system |
 
 ---
 
@@ -53,7 +53,7 @@ pip install -r backend/requirements-dev.txt
 pip install -e plugins/palestrix-provider-demo    # required: entry-point discovery
 
 # 2 — verify
-pytest backend/tests -q                           # → 101 passed
+pytest backend/tests -q                           # → 261 tests
 
 # 3 — the core API
 python -m palestrix.seed                          # demo tenant, users, event

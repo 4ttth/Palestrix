@@ -110,8 +110,16 @@ class LocalCloud:
     name = "local"
 
     def ensure_tenant(self, db, tenant) -> None:
-        tenant.vlan_id = allocate_vlan(db, tenant)
+        from ..config import get_settings
+
         tenant.network_cidr = allocate_cidr(db, tenant)
+        if get_settings().virtualbox_enabled:
+            # Isolated by a VirtualBox internal network. Showing a VLAN tag
+            # that nothing enforces would misdescribe the demo.
+            tenant.vlan_id = None
+            tenant.cloud_ref = "local:virtualbox-internal-network"
+            return
+        tenant.vlan_id = allocate_vlan(db, tenant)
         tenant.cloud_ref = f"local:vlan={tenant.vlan_id}"
         logger.info(
             "tenant %s materialized: vlan %s, cidr %s",

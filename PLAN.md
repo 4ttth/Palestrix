@@ -374,13 +374,13 @@ Runs in parallel with W1 — it blocks nothing, and blocks on nothing. Its
 purpose is a credible end-to-end demonstration on a laptop. Read **G-11**
 before starting; the measurement rule there is not negotiable.
 
-- [ ] **W5.1** VirtualBox provider adapter (`orchestration/virtualbox.py`)
-  - [ ] Drive the `VBoxManage` CLI with an **injectable runner**, mirroring
+- [x] **W5.1** VirtualBox provider adapter (`orchestration/virtualbox.py`)
+  - [x] Drive the `VBoxManage` CLI with an **injectable runner**, mirroring
         `DockerProvider` exactly, so tests use a recorded runner and CI never
         needs VirtualBox installed
-  - [ ] Satisfy the `InstanceProvider` protocol: `provision()`, `destroy()`,
+  - [x] Satisfy the `InstanceProvider` protocol: `provision()`, `destroy()`,
         optional `stop()` (ACPI power button, falling back to poweroff)
-  - [ ] **Resolve the kind collision.** VirtualBox wants `kinds = ("vm",)` —
+  - [x] **Resolve the kind collision.** VirtualBox wants `kinds = ("vm",)` —
         the same kind Proxmox claims. Both are *core-owned*, so the registry's
         guard (`existing.owner_plugin != owner_plugin` → `None != None`) **does
         not fire**: the later `register_provider` call silently overwrites the
@@ -389,15 +389,15 @@ before starting; the measurement rule there is not negotiable.
         by configuration**, with an explicit startup guard that refuses to boot
         when both `PALESTRIX_PROXMOX_ENABLED` and `PALESTRIX_VIRTUALBOX_ENABLED`
         are set. A silent, order-dependent winner is the worst outcome here.
-  - [ ] Idempotency by instance id. VirtualBox has no Docker-style label
+  - [x] Idempotency by instance id. VirtualBox has no Docker-style label
         mechanism, so use a deterministic VM name (`palestrix-<instance_id>`)
         plus guest properties for the mapping — a re-run provision reuses or
         replaces, never duplicates (`docs/ephemeral-lifecycle.md`)
-  - [ ] Fill the access fields (host/port/proto) via a per-instance NAT
+  - [x] Fill the access fields (host/port/proto) via a per-instance NAT
         port-forward rule, since an internal network gives the host no route in
-  - [ ] Emit progress through `add_log` so the SSE stream behaves identically
+  - [x] Emit progress through `add_log` so the SSE stream behaves identically
         to Docker and Proxmox — the demo must show a *real* provisioning log
-  - [ ] Config in the established pattern: `virtualbox_enabled: bool = False`,
+  - [x] Config in the established pattern: `virtualbox_enabled: bool = False`,
         `virtualbox_binary: str = "VBoxManage"`
 
 #### W5.2 — Tenant isolation mapping, and its honest limits
@@ -410,10 +410,10 @@ The three adapters isolate tenants by genuinely different mechanisms:
 | Docker | `net-<tenant_id>` bridge with `--subnet` | `tenant.network_cidr` |
 | VirtualBox | internal network, no host NIC path | *neither* |
 
-- [ ] Map each tenant to a VirtualBox **internal network**
+- [x] Map each tenant to a VirtualBox **internal network**
       (`--intnet palestrix-<tenant_id>`), which carries no path to the host
       NIC at all
-- [ ] Treat `tenant.vlan_id` as **not applicable** under VirtualBox — leave it
+- [x] Treat `tenant.vlan_id` as **not applicable** under VirtualBox — leave it
       null and surface it as such. A demo must never imply that VLAN-backed
       isolation was demonstrated when it was not. An internal network is
       arguably *stricter* (traffic never reaches a physical NIC), but it does
@@ -428,12 +428,12 @@ The three adapters isolate tenants by genuinely different mechanisms:
         a laptop) so the demo does not quietly fall back to the development
         defaults flagged in **G-05**
 
-- [ ] **W5.4** `docs/demo-virtualbox.md` runbook — host prerequisites, the
+- [x] **W5.4** `docs/demo-virtualbox.md` runbook — host prerequisites, the
       mutual-exclusion switch, seeding the demonstration tenant, and an ordered
       walkthrough. State at the top that this path produces **no reportable
       performance data**.
 
-- [ ] **W5.5** Adapter tests in `test_orchestration.py`, recorded-runner style:
+- [x] **W5.5** Adapter tests in `test_orchestration.py`, recorded-runner style:
       provision/stop/destroy, idempotent re-provision, internal-network
       attachment, and the both-adapters-enabled startup refusal
 
@@ -476,6 +476,19 @@ below carries a dated entry.
 
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
+
+### 2026-12-22 — VirtualBox demo adapter (W5.1, W5.2, W5.4, W5.5)
+
+- `orchestration/virtualbox.py`, off by default, with an injectable runner.
+  The app refuses to start with it and Proxmox both configured. Tenants
+  created under it get no VLAN number. Runbook: docs/demo-virtualbox.md.
+- Differs from the W5 text in one place: the guard keys on
+  `PALESTRIX_PROXMOX_HOST`, because no `PALESTRIX_PROXMOX_ENABLED` exists.
+- Verified on VirtualBox 7.2.8 with an empty VM: linked clone, replaced
+  leftover, networks, forced power-off, delete. **Not verified:** a guest with
+  an operating system, so neither the SSH wait nor a clean shutdown.
+- W5.3 (laptop profile) is open. Note for it: the Redis worker forks, so it
+  cannot run on a Windows laptop.
 
 ### 2026-12-22 — Track A harness (W1.1, W1.2) and the reproducible suite (W2.2)
 

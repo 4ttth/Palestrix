@@ -11,6 +11,7 @@ follow-ups listed below.
 - **Follow-ups:** on branch `follow-ups-roadmap`, not merged.
 - **Track A harness:** on branch `track-a-harness`, stacked on the follow-ups, not merged. See
   [docs/track-a-harness.md](docs/track-a-harness.md). It has never run on the reference deployment.
+- **VirtualBox demo adapter:** same branch. See [docs/demo-virtualbox.md](docs/demo-virtualbox.md).
 - **Backend tests:** run `python -m pytest -q` from `backend/`. The plugin tests need
   `pip install -e plugins/palestrix-provider-demo` first.
 - **Frontend:** `tsc --noEmit` is clean, and `npm run build:works` (static demo export) is green.
