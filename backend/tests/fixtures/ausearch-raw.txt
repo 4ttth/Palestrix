@@ -1,0 +1,44 @@
+type=EXECVE msg=audit(1797914454.596:84): argc=2 a0="/lib/systemd/systemd" a1="--user"
+type=EXECVE msg=audit(1797914454.644:85): argc=1 a0="/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator"
+type=EXECVE msg=audit(1797914454.660:86): argc=4 a0="/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator" a1="/run/user/1001/systemd/generator" a2="/run/user/1001/systemd/generator.early" a3="/run/user/1001/systemd/generator.late"
+type=EXECVE msg=audit(1797914454.792:88): argc=3 a0="sh" a1="-c" a2=2F7573722F62696E2F656E76202D6920504154483D2F7573722F6C6F63616C2F7362696E3A2F7573722F6C6F63616C2F62696E3A2F7573722F7362696E3A2F7573722F62696E3A2F7362696E3A2F62696E2072756E2D7061727473202D2D6C7362737973696E6974202F6574632F7570646174652D6D6F74642E64203E202F72756E2F6D6F74642E64796E616D69632E6E6577
+type=EXECVE msg=audit(1797914454.792:89): argc=6 a0="/usr/bin/env" a1="-i" a2="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" a3="run-parts" a4="--lsbsysinit" a5="/etc/update-motd.d"
+type=EXECVE msg=audit(1797914454.800:93): argc=3 a0="run-parts" a1="--lsbsysinit" a2="/etc/update-motd.d"
+type=EXECVE msg=audit(1797914454.832:94): argc=2 a0="/bin/sh" a1="/etc/update-motd.d/10-uname"
+type=EXECVE msg=audit(1797914454.832:95): argc=2 a0="uname" a1="-snrvm"
+type=EXECVE msg=audit(1797914454.836:96): argc=2 a0="/bin/sh" a1="/etc/update-motd.d/92-unattended-upgrades"
+type=EXECVE msg=audit(1797914454.840:97): argc=2 a0="/bin/sh" a1="/usr/share/unattended-upgrades/update-motd-unattended-upgrades"
+type=EXECVE msg=audit(1797914454.908:101): argc=1 a0="-bash"
+type=EXECVE msg=audit(1797914454.920:102): argc=2 a0="id" a1="-u"
+type=EXECVE msg=audit(1797914454.956:103): argc=1 a0="locale"
+type=EXECVE msg=audit(1797914455.000:104): argc=2 a0="dircolors" a1="-b"
+type=EXECVE msg=audit(1797914455.044:105): argc=2 a0="cat" a1="/etc/hostname"
+type=EXECVE msg=audit(1797914455.044:106): argc=2 a0="/bin/cat" a1=2F686F6D652F73747564656E742F68656C6C6F20776F726C642E747874
+type=EXECVE msg=audit(1797914455.048:107): argc=3 a0="ping" a1="-c1" a2="127.0.0.1"
+type=EXECVE msg=audit(1797914455.068:108): argc=4 a0="grep" a1="-c" a2=4661696C65642070617373776F7264 a3="/etc/passwd"
+type=EXECVE msg=audit(1797914455.072:109): argc=3 a0="sudo" a1="touch" a2="/etc/solved.conf"
+type=EXECVE msg=audit(1797914455.136:114): argc=2 a0="touch" a1="/etc/solved.conf"
+type=EXECVE msg=audit(1797914764.508:120): argc=3 a0="sh" a1="-c" a2=2F7573722F62696E2F656E76202D6920504154483D2F7573722F6C6F63616C2F7362696E3A2F7573722F6C6F63616C2F62696E3A2F7573722F7362696E3A2F7573722F62696E3A2F7362696E3A2F62696E2072756E2D7061727473202D2D6C7362737973696E6974202F6574632F7570646174652D6D6F74642E64203E202F72756E2F6D6F74642E64796E616D69632E6E6577
+type=EXECVE msg=audit(1797914764.508:121): argc=6 a0="/usr/bin/env" a1="-i" a2="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" a3="run-parts" a4="--lsbsysinit" a5="/etc/update-motd.d"
+type=EXECVE msg=audit(1797914764.512:125): argc=3 a0="run-parts" a1="--lsbsysinit" a2="/etc/update-motd.d"
+type=EXECVE msg=audit(1797914764.512:126): argc=2 a0="/bin/sh" a1="/etc/update-motd.d/10-uname"
+type=EXECVE msg=audit(1797914764.512:127): argc=2 a0="uname" a1="-snrvm"
+type=EXECVE msg=audit(1797914764.516:128): argc=2 a0="/bin/sh" a1="/etc/update-motd.d/92-unattended-upgrades"
+type=EXECVE msg=audit(1797914764.516:129): argc=2 a0="/bin/sh" a1="/usr/share/unattended-upgrades/update-motd-unattended-upgrades"
+type=EXECVE msg=audit(1797914764.532:132): argc=3 a0="bash" a1="-c" a2=7375646F20747275653B206964
+type=EXECVE msg=audit(1797914764.536:133): argc=2 a0="sudo" a1="true"
+type=EXECVE msg=audit(1797914764.544:138): argc=1 a0="true"
+type=EXECVE msg=audit(1797914764.544:141): argc=1 a0="id"
+type=EXECVE msg=audit(1797914869.556:64): argc=2 a0="/lib/systemd/systemd" a1="--user"
+type=EXECVE msg=audit(1797914869.588:65): argc=1 a0="/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator"
+type=EXECVE msg=audit(1797914869.600:66): argc=4 a0="/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator" a1="/run/user/1001/systemd/generator" a2="/run/user/1001/systemd/generator.early" a3="/run/user/1001/systemd/generator.late"
+type=EXECVE msg=audit(1797914869.692:68): argc=3 a0="sh" a1="-c" a2=2F7573722F62696E2F656E76202D6920504154483D2F7573722F6C6F63616C2F7362696E3A2F7573722F6C6F63616C2F62696E3A2F7573722F7362696E3A2F7573722F62696E3A2F7362696E3A2F62696E2072756E2D7061727473202D2D6C7362737973696E6974202F6574632F7570646174652D6D6F74642E64203E202F72756E2F6D6F74642E64796E616D69632E6E6577
+type=EXECVE msg=audit(1797914869.692:69): argc=6 a0="/usr/bin/env" a1="-i" a2="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" a3="run-parts" a4="--lsbsysinit" a5="/etc/update-motd.d"
+type=EXECVE msg=audit(1797914869.696:73): argc=3 a0="run-parts" a1="--lsbsysinit" a2="/etc/update-motd.d"
+type=EXECVE msg=audit(1797914869.696:74): argc=2 a0="/bin/sh" a1="/etc/update-motd.d/10-uname"
+type=EXECVE msg=audit(1797914869.696:75): argc=2 a0="uname" a1="-snrvm"
+type=EXECVE msg=audit(1797914869.700:76): argc=2 a0="/bin/sh" a1="/etc/update-motd.d/92-unattended-upgrades"
+type=EXECVE msg=audit(1797914869.700:77): argc=2 a0="/bin/sh" a1="/usr/share/unattended-upgrades/update-motd-unattended-upgrades"
+type=EXECVE msg=audit(1797914869.760:82): argc=4 a0="/bin/echo" a1=636166C383C2A9 a2="" a3="end"
+type=EXECVE msg=audit(1797914869.764:83): argc=4 a0="sudo" a1="sh" a2="-c" a3="true"
+type=EXECVE msg=audit(1797914869.768:88): argc=3 a0="sh" a1="-c" a2="true"

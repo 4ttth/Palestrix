@@ -1,27 +1,68 @@
-#!/bin/bash
-# palestrix-manifest: print "sha256  size  path" for every regular file on the
-# root filesystem, skipping the shared noise list. The authoring backend runs
-# this through the QEMU guest agent at each capture and diffs two manifests
-# (docs/roadmap-authoring-and-courses.md, decision D1).
-#
-# Installed by the debian12-author recipe (docs/lab-vm-templates.md) at
-# /usr/local/sbin/palestrix-manifest, with the noise list at
-# /usr/local/share/palestrix/noise-paths.txt. Paths containing a newline are
-# skipped: they cannot be represented in this line format.
-set -euo pipefail
-NOISE=/usr/local/share/palestrix/noise-paths.txt
+#!/usr/bin/python3
+"""palestrix-manifest: print "sha256  size  path" for every regular file on the
+root filesystem, skipping the shared noise list. The authoring backend runs
+this through the QEMU guest agent at each capture and diffs two manifests
+(docs/roadmap-authoring-and-courses.md, decision D1).
 
-prune=()
-while IFS= read -r pattern; do
-  [[ -z "$pattern" || "$pattern" == \#* ]] && continue
-  prune+=(-path "$pattern" -o)
-done < "$NOISE"
-prune+=(-false)
+Installed by the debian12-author recipe (docs/lab-vm-templates.md) at
+/usr/local/sbin/palestrix-manifest, with the noise list at
+/usr/local/share/palestrix/noise-paths.txt. One process hashes everything:
+starting sha256sum once per file took minutes on a 20,000 file image. Files
+that vanish or cannot be read are skipped, and so are paths with a newline or
+invalid UTF-8, which this line format cannot represent.
+"""
+import hashlib
+import os
+import re
+import stat
+import sys
 
-find / -xdev \( "${prune[@]}" \) -prune -o -type f -print0 2>/dev/null |
-while IFS= read -r -d '' f; do
-  [[ "$f" == *$'\n'* ]] && continue
-  size=$(stat -c %s -- "$f" 2>/dev/null) || continue
-  hash=$(sha256sum -- "$f" 2>/dev/null | cut -d' ' -f1) || continue
-  printf '%s  %s  %s\n' "$hash" "$size" "$f"
-done
+NOISE = os.environ.get("PALESTRIX_NOISE", "/usr/local/share/palestrix/noise-paths.txt")
+ROOT = os.environ.get("PALESTRIX_ROOT", "/")
+
+
+def noise_pattern(path):
+    """Same meaning as backend/palestrix/grading/noise.py: "*" is one segment."""
+    with open(path, encoding="utf-8") as fh:
+        lines = [line.strip() for line in fh]
+    parts = [re.escape(p).replace(r"\*", "[^/]*") for p in lines if p and not p.startswith("#")]
+    return re.compile("(?:%s)(?:/|$)" % "|".join(parts)) if parts else re.compile(r"(?!)")
+
+
+def main():
+    noise = noise_pattern(NOISE)
+    prefix = ROOT.rstrip("/")
+    device = os.lstat(ROOT).st_dev
+    out = sys.stdout.buffer
+    pending = [ROOT]
+    while pending:
+        try:
+            entries = sorted(os.scandir(pending.pop()), key=lambda e: e.name)
+        except OSError:
+            continue
+        for entry in entries:
+            path = entry.path[len(prefix):]
+            if noise.match(path):
+                continue
+            try:
+                info = entry.stat(follow_symlinks=False)
+                if info.st_dev != device:
+                    continue
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append(entry.path)
+                    continue
+                if not stat.S_ISREG(info.st_mode) or "\n" in path:
+                    continue
+                name = path.encode("utf-8")
+                digest = hashlib.sha256()
+                size = 0
+                with open(entry.path, "rb") as fh:
+                    while chunk := fh.read(1 << 20):
+                        digest.update(chunk)
+                        size += len(chunk)
+            except (OSError, UnicodeEncodeError):
+                continue
+            out.write(b"%s  %d  %s\n" % (digest.hexdigest().encode(), size, name))
+
+
+main()

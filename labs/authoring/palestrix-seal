@@ -12,11 +12,26 @@ set -euo pipefail
 find /var/log/audit -type f -exec truncate -s 0 {} + 2>/dev/null || true
 rm -f /root/.bash_history /home/*/.bash_history
 
-# 2. No sudo for the student user on clones: drop cloud-init's sudoers entry
-#    and tell cloud-init not to recreate it when the clone first boots.
+# 2. No root for students. Two things grant it on a cloud image, and either one
+#    is enough: cloud-init's NOPASSWD rule, and membership of the sudo group
+#    with a password every student knows. Remove both, and stop cloud-init from
+#    putting them back when the clone first boots. Rules a teacher wrote
+#    themselves (/etc/sudoers.d/...) stay: they may be the point of the lab.
 rm -f /etc/sudoers.d/90-cloud-init-users
+for user in $(getent group sudo | cut -d: -f4 | tr ',' ' '); do
+  gpasswd -d "$user" sudo >/dev/null
+done
 install -d -m 755 /etc/cloud/cloud.cfg.d
-printf 'system_info:\n  default_user:\n    sudo: false\n' > /etc/cloud/cloud.cfg.d/99-palestrix-nosudo.cfg
+cat > /etc/cloud/cloud.cfg.d/99-palestrix-nosudo.cfg <<'CFG'
+system_info:
+  default_user:
+    sudo: false
+    groups: [adm, audio, cdrom, dialout, dip, floppy, netdev, plugdev, video]
+CFG
+if [[ -n "$(getent group sudo | cut -d: -f4)" ]]; then
+  echo "the sudo group still has members" >&2
+  exit 1
+fi
 
 # 3. A fresh identity per clone.
 cloud-init clean --logs --seed || true

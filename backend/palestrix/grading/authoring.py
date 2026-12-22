@@ -21,6 +21,27 @@ SHELLS = {"bash", "sh", "dash", "zsh", "-bash", "-sh", "su", "sudo-shell", "logi
 OWN_TOOLS = {"palestrix-manifest", "palestrix-seal", "ausearch", "auditctl"}
 
 
+# What Debian runs by itself when someone logs in or out, taken from a real
+# session. Every student triggers these, so as rubric items they would be free
+# points. Compared as whole commands: `id -u` is noise, `id alice` is not.
+LOGIN_COMMANDS = {
+    ("id", "-u"),
+    ("locale",),
+    ("dircolors", "-b"),
+    ("uname", "-snrvm"),
+    ("lesspipe",),
+    ("basename", "/usr/bin/lesspipe"),
+    ("dirname", "/usr/bin/lesspipe"),
+    ("clear_console", "-q"),
+}
+
+
+def _login_noise(argv: list[str]) -> bool:
+    if argv[0].startswith(("/lib/systemd/", "/usr/lib/systemd/")) or "/etc/update-motd.d" in argv:
+        return True
+    return (_program(argv), *argv[1:]) in LOGIN_COMMANDS
+
+
 # -- manifests -----------------------------------------------------------------
 
 
@@ -78,14 +99,14 @@ def _program(argv: list[str]) -> str:
 
 
 def command_candidates(events: list[dict]) -> list[dict]:
-    """One candidate per distinct argv, in order of first use. The shell itself
-    and PalestrIX's own guest tools are dropped."""
+    """One candidate per distinct argv, in order of first use. The shell itself,
+    PalestrIX's own guest tools and what a login runs by itself are dropped."""
     seen: set[tuple] = set()
     out = []
     for e in events:
         argv = [a for a in e.get("argv") or [] if a is not None]
         prog = _program(argv)
-        if not argv or prog in SHELLS or prog in OWN_TOOLS:
+        if not argv or prog in SHELLS or prog in OWN_TOOLS or _login_noise(argv):
             continue
         key = tuple(argv)
         if key in seen:

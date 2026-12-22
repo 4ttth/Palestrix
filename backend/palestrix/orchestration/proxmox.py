@@ -17,9 +17,11 @@ a MockTransport.
 
 from __future__ import annotations
 
+import base64
 import logging
 import re
 import time
+import zlib
 from urllib.parse import quote, urlparse
 
 import httpx
@@ -35,48 +37,60 @@ logger = logging.getLogger("palestrix.proxmox")
 # A guest command's stdout+stderr beyond this is refused, not parsed (roadmap M5).
 AGENT_OUTPUT_CAP = 8 * 1024 * 1024
 
-_AUDIT_MSG = re.compile(r"msg=audit\(([^)]*):(\d+)\)")
+# Proxmox allows the agent 5 seconds per reply, and a reply that misses it is
+# lost for good. About 2 MB takes that long, so anything that can grow is
+# compressed inside the guest and fetched in pieces (agent_exec_large).
+AGENT_CHUNK = 256 * 1024
+AGENT_LARGE_CAP = 64 * 1024 * 1024  # uncompressed
+_SPOOL = (
+    'f=$(mktemp /tmp/palestrix.XXXXXX) || exit 125; set -o pipefail; '
+    '"$@" | gzip -c > "$f"; code=$?; echo "$f $(stat -c %s "$f")"; exit $code'
+)
+_PIECE = 'dd if="$1" bs="$2" skip="$3" count=1 status=none | base64 -w0'
+
+_AUDIT_MSG = re.compile(r"^type=EXECVE msg=audit\((\d+\.\d+):(\d+)\):")
+# a1="plain" | a1=68656C6C6F (hex) | a1[0]=... (one piece of a very long argument)
+_AUDIT_ARG = re.compile(r' a(\d+)(?:\[(\d+)\])?=(?:"([^"]*)"|([0-9A-F]+)(?= |$)|(\S*))')
+
+
+# Only the EXECVE lines leave the guest: about a tenth of the log, so a long
+# session stays under AGENT_OUTPUT_CAP. pipefail keeps ausearch's exit code.
+_AUSEARCH = [
+    "bash", "-o", "pipefail", "-c",
+    "ausearch -k palestrix --raw | { grep '^type=EXECVE' || true; }",
+]
 
 
 def parse_ausearch(text: str) -> list[dict]:
-    """Parse ``ausearch -i`` output into execve events.
+    """The commands in ``ausearch --raw`` output: ``{serial, time, argv}`` each,
+    in log order. A pipeline ``cat x | grep y`` is two commands.
 
-    Records are separated by ``----`` lines; each execve record has a SYSCALL
-    line (carrying ``auid``) and an EXECVE line (``argc=N a0=... a1=...``).
-    Interpreted output quotes an argument that contains spaces, so the field
-    list is split shell-style. Returns ``{serial, time, auid, argv}`` per event
-    in log order; a pipeline ``cat x | grep y`` is two events. Records without
-    an EXECVE line (PROCTITLE-only, CONFIG_CHANGE) are skipped."""
-    events = []
-    for record in re.split(r"(?m)^-{4,}\s*$", text):
-        execve = next((ln for ln in record.splitlines() if ln.startswith("type=EXECVE")), None)
-        if execve is None:
+    Raw, not ``-i``: interpreted output prints arguments bare, so ``grep
+    "Failed password" log`` and ``grep Failed password log`` look the same. Raw
+    output quotes a plain argument and hex-encodes any other, and splits a very
+    long command over several records with the same serial."""
+    found: dict[tuple[str, int], dict] = {}  # serials restart at every boot
+    for line in text.splitlines():
+        head = _AUDIT_MSG.match(line)
+        if head is None:
             continue
-        m = _AUDIT_MSG.search(execve)
-        if not m:
-            continue
-        fields = _audit_fields(execve.split(" : ", 1)[1] if " : " in execve else "")
-        argc = int(fields.get("argc", "0") or 0)
-        argv = [fields.get(f"a{i}", "") for i in range(argc)]
-        syscall = next((ln for ln in record.splitlines() if ln.startswith("type=SYSCALL")), "")
-        auid = _audit_fields(syscall.split(" : ", 1)[1] if " : " in syscall else "").get("auid", "")
-        events.append({"serial": int(m.group(2)), "time": m.group(1), "auid": auid, "argv": argv})
-    return events
-
-
-def _audit_fields(text: str) -> dict[str, str]:
-    import shlex
-
-    try:
-        tokens = shlex.split(text, posix=True)
-    except ValueError:  # an unbalanced quote: fall back to whitespace
-        tokens = text.split()
-    out: dict[str, str] = {}
-    for tok in tokens:
-        key, sep, value = tok.partition("=")
-        if sep:
-            out[key] = value
-    return out
+        event = found.setdefault((head[1], int(head[2])), {})
+        for number, piece, plain, encoded, bare in _AUDIT_ARG.findall(line[head.end():]):
+            whole = bool(encoded) and len(encoded) % 2 == 0
+            event.setdefault(int(number), {})[int(piece or 0)] = (
+                bytes.fromhex(encoded) if whole else (encoded or plain or bare).encode()
+            )
+    return [
+        {
+            "serial": serial,
+            "time": stamp,
+            "argv": [
+                b"".join(pieces[k] for k in sorted(pieces)).decode("utf-8", errors="replace")
+                for _, pieces in sorted(event.items())
+            ],
+        }
+        for (stamp, serial), event in found.items()
+    ]
 
 
 class ProxmoxError(RuntimeError):
@@ -473,7 +487,12 @@ class ProxmoxProvider:
         deadline = time.monotonic() + timeout
         path = f"/nodes/{self._node}/qemu/{vmid}/agent/exec-status?pid={pid}"
         while True:
-            status = self._get(path) or {}
+            try:
+                status = self._get(path) or {}
+            except ProxmoxError as exc:
+                if "got timeout" not in str(exc):
+                    raise
+                status = {}  # a busy guest missed one poll; ask again
             if status.get("exited"):
                 break
             if time.monotonic() >= deadline:
@@ -485,6 +504,31 @@ class ProxmoxProvider:
         if len(out) + len(err) > AGENT_OUTPUT_CAP:
             raise ProxmoxError(f"agent exec of {argv[0]!r}: output over {AGENT_OUTPUT_CAP // (1024 * 1024)} MB")
         return int(status.get("exitcode", 0)), out, err
+
+    def agent_exec_large(self, vmid: int, argv: list[str], timeout: float = 60.0) -> tuple[int, str, str]:
+        """``agent_exec`` for output that may run to megabytes. Same result."""
+        code, spool, err = self.agent_exec(vmid, ["bash", "-c", _SPOOL, "palestrix", *argv], timeout)
+        path, _, size = spool.strip().partition(" ")
+        if not path.startswith("/tmp/palestrix."):
+            raise ProxmoxError(f"agent exec of {argv[0]!r}: could not store its output in the guest ({err[:200]})")
+        try:
+            packed = b""
+            for piece in range(-(-int(size) // AGENT_CHUNK)):
+                got, text, why = self.agent_exec(
+                    vmid, ["bash", "-c", _PIECE, "palestrix", path, str(AGENT_CHUNK), str(piece)]
+                )
+                if got != 0:
+                    raise ProxmoxError(f"agent exec of {argv[0]!r}: reading its output failed: {why[:200]}")
+                packed += base64.b64decode(text)
+        finally:
+            self.agent_exec(vmid, ["rm", "-f", path])
+        if len(packed) != int(size):
+            raise ProxmoxError(f"agent exec of {argv[0]!r}: got {len(packed)} of {size} bytes of output")
+        unpack = zlib.decompressobj(wbits=31)  # gzip
+        out = unpack.decompress(packed, AGENT_LARGE_CAP)
+        if unpack.unconsumed_tail:
+            raise ProxmoxError(f"agent exec of {argv[0]!r}: output over {AGENT_LARGE_CAP // (1024 * 1024)} MB")
+        return code, out.decode("utf-8", errors="replace"), err
 
     def shutdown(self, vmid: int) -> None:
         """Graceful guest shutdown (ACPI), waited for."""
@@ -512,7 +556,7 @@ class ProxmoxProvider:
         vm = self._vm_by_name(instance.id)
         if vm is None:
             raise ProxmoxError("vm not found for command probe")
-        code, out, err = self.agent_exec(int(vm["vmid"]), ["ausearch", "-k", "palestrix", "-i"], timeout=120)
+        code, out, err = self.agent_exec_large(int(vm["vmid"]), _AUSEARCH, timeout=120)
         if code != 0 and "no matches" in (out + err).lower():
             return []
         if code != 0:

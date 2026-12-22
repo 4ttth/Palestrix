@@ -2,16 +2,17 @@
 
 Written 2026-12-22, updated the same day. Milestones M1–M10 of
 [docs/roadmap-authoring-and-courses.md](docs/roadmap-authoring-and-courses.md) are merged to `master`
-([PR 13](https://github.com/4ttth/Palestrix/pull/13)). Branch `follow-ups-roadmap` holds the
-follow-ups listed below.
+([PR 13](https://github.com/4ttth/Palestrix/pull/13)), as are the follow-ups (PR 14) and the Track A
+harness with the VirtualBox demo adapter (PR 15). Branch `authoring-on-real-hardware` holds what
+testing on the Proxmox host changed.
 
 ## Where things stand
 
 - **M1–M10:** merged to `master` as 725710f.
-- **Follow-ups:** on branch `follow-ups-roadmap`, not merged.
-- **Track A harness:** on branch `track-a-harness`, stacked on the follow-ups, not merged. See
-  [docs/track-a-harness.md](docs/track-a-harness.md). It has never run on the reference deployment.
-- **VirtualBox demo adapter:** same branch. See [docs/demo-virtualbox.md](docs/demo-virtualbox.md).
+- **Follow-ups, Track A harness, VirtualBox adapter:** merged. See
+  [docs/track-a-harness.md](docs/track-a-harness.md) and [docs/demo-virtualbox.md](docs/demo-virtualbox.md).
+- **Hardware fixes:** on branch `authoring-on-real-hardware`, not merged.
+- **Nothing here has been deployed to the live site.**
 - **Backend tests:** run `python -m pytest -q` from `backend/`. The plugin tests need
   `pip install -e plugins/palestrix-provider-demo` first.
 - **Frontend:** `tsc --noEmit` is clean, and `npm run build:works` (static demo export) is green.
@@ -42,25 +43,29 @@ follow-ups listed below.
 - M4 deadlines panel, seen in the browser.
 - M9 authoring pages, seen in demo mode.
 
+**Checked on the Proxmox host (2026-12-22, Proxmox VE 9.1.1):**
+- The `debian12-author` image is built as VMID 8003.
+- The app's own authoring code, start to finish: provision, capture, solve, candidates, save, two
+  student labs from the saved template, and grading data read back. The Proxmox calls went through
+  `pvesh` on the host, not HTTP with the API token.
+- The Track A harness with PostgreSQL, Redis, two workers and real Docker labs: a two-replicate
+  rehearsal on a workstation, correctly quarantined.
+
 **Not verified:**
-- **Anything on real Proxmox.** Snapshots, clone-from-snapshot, template conversion, guest-agent
-  exec and the save pipeline have only been run against mocks.
-- **The real `ausearch -i` output format.** `backend/tests/fixtures/ausearch-sample.txt` is
-  synthetic: I wrote it, it wasn't captured from a real machine.
-- The `debian12-author` recipe (VMID 8003 in `docs/lab-vm-templates.md`) has never been built.
-  It's marked UNREVIEWED.
+- Authoring through the website against real Proxmox, with the API token.
+- The Track A harness on the reference deployment, and the VirtualBox adapter with a real guest.
 
 ## Open owner actions (yours to do or decide)
 
-1. **Build `debian12-author` on the workstation** using the recipe in `docs/lab-vm-templates.md`.
-   Then give the Palestrix API token `VM.Snapshot` and `VM.GuestAgent.Unrestricted`; the install doc
-   lists them, and `check()` reports them if they're missing. Authored templates use VMIDs 8100–8999.
-2. **Capture real `ausearch -i` output** from that VM after running a few commands, replace the
-   synthetic fixture with it, and rerun `tests/test_proxmox_authoring.py`. If the format differs,
-   fix `parse_ausearch` in `backend/palestrix/orchestration/proxmox.py`.
+1. **Fix the live lab template `debian12-min` (VMID 8001).** All its clones share one machine ID, so
+   labs running at the same time get **the same IP address** (seen: two clones, both 10.24.0.145).
+   The fix is in [docs/lab-vm-templates.md](docs/lab-vm-templates.md); it needs a moment with no
+   labs running, because running labs share the template's disk.
+2. **Deploy `master`** to the live app, then try one authoring session through the website. The API
+   token already has every permission it needs.
 3. **Decide sudo vs. command items (conflicts with D7).** Teachers author with sudo, but students on
-   audited templates have none. So a command the teacher ran with `sudo` can't be repeated by a
-   student, and the rubric item can't be earned. Options: drop sudo-prefixed candidates, strip the
+   audited templates have none. The log records `sudo rm x` as two commands, `sudo rm x` and
+   `rm x`; both are offered as rubric items, and a student can only run the second, without effect. Options: drop sudo-prefixed candidates, strip the
    `sudo` prefix when matching, or grant a narrow sudoers rule on authored templates.
 4. **After the CI workflow is on `master`:** protect the branch and require the check named
    **"CI passed"**.
@@ -80,7 +85,20 @@ follow-ups listed below.
 - Publishing a rubric with command items on a non-audited template is refused with **422** (the
   spec didn't fix a code).
 
-## Follow-ups done on `follow-ups-roadmap`
+## Found and fixed on real hardware
+
+- **Students could become root on a sealed lab,** through the `sudo` group and the shared password,
+  and so could have forged the command log. `palestrix-seal` now removes the group membership too.
+- **Commands with spaces were cut:** `grep "Failed password"` was read as `grep Failed`. The parser now
+  reads `ausearch --raw`, and its test fixture is a real capture.
+- **Commands after a pause were lost:** audit serial numbers restart at boot, so nothing typed after
+  resuming a session counted. The mark now uses time as well.
+- **Captures could fail at random:** Proxmox drops a guest reply that takes over 5 seconds, and a
+  capture is over 2 MB. Large output is now compressed and fetched in pieces.
+- **Captures took minutes;** the manifest script now needs about 25 seconds.
+- **Login noise** such as `id -u` and `locale` no longer appears as rubric candidates.
+
+## Follow-ups (PR 14)
 
 - **Missing Proxmox privilege:** authoring calls answer 503 and name the privilege (for example
   `VM.Snapshot`) instead of a generic 502. Save also stops at once instead of retrying for minutes.
@@ -117,4 +135,4 @@ follow-ups listed below.
 
 ## Where to start next
 
-Do owner actions 1–3. Real hardware will be the first real test of M5–M8.
+Owner actions 1 and 2, in that order.

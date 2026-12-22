@@ -218,7 +218,7 @@ template in the `8100-8999` range, and creates:
 File items are ordinary diff checks. **Command items** are new:
 `checks = {"command": {"argv": [...], "match": "subset" | "exact"}}`, checked
 against every program the student ran, read once per check from the VM's
-`auditd` log through the guest agent (`ausearch -k palestrix -i`). A command
+`auditd` log through the guest agent (`ausearch -k palestrix --raw`). A command
 passes when the program basename matches and, in subset mode, every other
 expected token appears in order (extra flags allowed): `ping -c1 10.0.0.1`
 satisfies `ping 10.0.0.1`. Exact mode compares the whole argv.

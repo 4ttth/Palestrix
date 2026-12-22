@@ -3,10 +3,10 @@
 Design captured 2026-09-25 from a review of the live platform; turned into an
 **execution plan** the same day by reading the code it has to change.
 
-**Status: Built** (M1-M10, 2026-12-22), with owner actions still open: run
-the `debian12-author` recipe against the real cluster, replace the synthetic
-`ausearch` fixture with a real capture, and decide how command items treat
-`sudo` (PLAN.md progress log, M6).
+**Status: Built** (M1-M10, 2026-12-22), and checked on the reference host the same
+day. One owner decision is open: how command items treat `sudo` (PLAN.md
+progress log, M6). Where this plan says `ausearch -i`, the code uses `--raw`:
+interpreted output does not quote arguments that contain spaces.
 
 **If you are the model building this:** read §0 first, then work the
 milestones in §4 in order. Each milestone is one reviewable PR-sized unit with

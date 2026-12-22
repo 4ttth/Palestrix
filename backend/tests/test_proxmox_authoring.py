@@ -1,6 +1,9 @@
 """M5: the Proxmox calls lab authoring needs (docs/roadmap-authoring-and-courses.md),
 each against an httpx.MockTransport so no test needs a real cluster."""
 
+import base64
+import gzip
+import random
 import re
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -8,10 +11,10 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from palestrix.orchestration.proxmox import AGENT_OUTPUT_CAP, ProxmoxError, ProxmoxProvider, parse_ausearch
+from palestrix.orchestration.proxmox import AGENT_CHUNK, AGENT_OUTPUT_CAP, ProxmoxError, ProxmoxProvider, parse_ausearch
 from palestrix.providers import MissingPrivilege
 
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ausearch-sample.txt"
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ausearch-raw.txt"
 
 
 class Cluster:
@@ -111,30 +114,85 @@ def test_agent_exec_times_out():
         c.provider().agent_exec(8101, ["sleep", "999"], timeout=0)
 
 
-def test_parse_ausearch_fixture():
+def test_parse_ausearch_real_capture():
+    """The fixture is `ausearch -k palestrix --raw | grep ^type=EXECVE` from a
+    debian12-author VM: an SSH session, a reboot, and a second session."""
     events = parse_ausearch(FIXTURE.read_text(encoding="utf-8"))
-    assert [e["argv"] for e in events] == [
-        ["cat", "hello.txt"],
-        ["ping", "-c1", "192.168.1.1"],
-        ["cat", "/var/log/auth.log"],  # a pipeline is two events...
-        ["grep", "-c", "Failed password"],  # ...and a quoted argument keeps its space
-        ["echo", "hello world > it's here"],
+    argvs = [e["argv"] for e in events]
+    assert ["/bin/cat", "/home/student/hello world.txt"] in argvs  # a space survives
+    assert ["grep", "-c", "Failed password", "/etc/passwd"] in argvs
+    assert ["sudo", "touch", "/etc/solved.conf"] in argvs and ["touch", "/etc/solved.conf"] in argvs
+    assert any(a[0] == "/bin/echo" and a[2:] == ["", "end"] for a in argvs)  # an empty argument too
+    serials = [e["serial"] for e in events]
+    assert serials != sorted(serials)  # the reboot restarted them
+    times = [float(e["time"]) for e in events]
+    assert times == sorted(times)
+
+
+def test_parse_ausearch_joins_split_records_and_keeps_boots_apart():
+    text = "\n".join([
+        'type=PROCTITLE msg=audit(100.000:80): proctitle="echo"',
+        'type=EXECVE msg=audit(100.000:80): argc=3 a0="echo" a1_len=8 a1[0]=6162',
+        "type=EXECVE msg=audit(100.000:80):  a1[1]=2063",
+        'type=EXECVE msg=audit(100.000:80):  a2="a1=\'x"',
+        'type=EXECVE msg=audit(200.000:80): argc=1 a0="ls"',  # same serial, next boot
+        "type=EXECVE msg=audit(201.000:81): argc=2 a0=\"cat\" a1=C3A9",
+    ])
+    assert [e["argv"] for e in parse_ausearch(text)] == [["echo", "ab c", "a1='x"], ["ls"], ["cat", "\u00e9"]]
+
+
+def test_a_login_leaves_no_rubric_candidates():
+    from palestrix.grading.authoring import command_candidates
+
+    first_session = [e for e in parse_ausearch(FIXTURE.read_text(encoding="utf-8")) if e["serial"] < 115]
+    typed = [c["argv"] for c in command_candidates(first_session) if c["first_serial"] >= 84]
+    for automatic in (["id", "-u"], ["locale"], ["dircolors", "-b"], ["uname", "-snrvm"]):
+        assert automatic not in typed
+    assert not any("systemd" in argv[0] or "/etc/update-motd.d" in argv for argv in typed)
+    assert ["cat", "/etc/hostname"] in typed
+
+
+def _spooled(output: bytes, exitcode: int = 0, err: str = "") -> list[dict]:
+    """Agent replies for one agent_exec_large call: the spool, its pieces, rm."""
+    packed = gzip.compress(output)
+    done = {"exited": 1, "exitcode": 0}
+    pieces = [packed[i:i + AGENT_CHUNK] for i in range(0, len(packed), AGENT_CHUNK)]
+    return [
+        {"exited": 1, "exitcode": exitcode, "out-data": f"/tmp/palestrix.aB3 {len(packed)}\n", "err-data": err},
+        *({**done, "out-data": base64.b64encode(p).decode()} for p in pieces),
+        done,
     ]
-    assert [e["serial"] for e in events] == [412, 418, 425, 426, 431]
-    assert {e["auid"] for e in events} == {"teacher"}
-    assert events[0]["time"] == "12/21/2026 22:14:02.118"
+
+
+def test_large_output_comes_back_whole_and_leaves_no_file():
+    noise = random.Random(1).randbytes(3 * AGENT_CHUNK).hex().encode()  # hex halves: at least 3 pieces
+    c = Cluster(exec_status=_spooled(noise, exitcode=3))
+    code, out, _ = c.provider().agent_exec_large(8101, ["palestrix-manifest"])
+    assert code == 3 and out.encode() == noise
+    commands = [f["command"] for _, f in c.calls("POST")]
+    assert commands[0][-1] == "palestrix-manifest"
+    assert [cmd[-1] for cmd in commands[1:-1]] == [str(i) for i in range(len(commands) - 2)] and len(commands) >= 5
+    assert commands[-1] == ["rm", "-f", "/tmp/palestrix.aB3"]
+
+
+def test_a_missed_poll_is_not_a_failure():
+    c = Cluster()
+    replies = [httpx.Response(500, json={"errors": "guest-exec-status failed - got timeout"}),
+               httpx.Response(200, json={"data": {"exited": 1, "exitcode": 0, "out-data": "ok"}})]
+    inner = c.handler
+    c.handler = lambda req: replies.pop(0) if req.url.path.endswith("exec-status") else inner(req)
+    assert c.provider().agent_exec(8101, ["true"]) == (0, "ok", "")
 
 
 def test_read_commands_runs_ausearch_and_handles_no_matches():
     class Inst:
         id = "author-lab-7"
 
-    c = Cluster(exec_status=[{"exited": 1, "exitcode": 0, "out-data": FIXTURE.read_text(encoding="utf-8")}])
-    events = c.provider().read_commands(None, Inst())
-    assert len(events) == 5
-    assert c.calls("POST")[0][1] == {"command": ["ausearch", "-k", "palestrix", "-i"]}
+    c = Cluster(exec_status=_spooled(FIXTURE.read_bytes()))
+    assert ["cat", "/etc/hostname"] in [e["argv"] for e in c.provider().read_commands(None, Inst())]
+    assert "ausearch -k palestrix --raw" in c.calls("POST")[0][1]["command"][-1]
 
-    c = Cluster(exec_status=[{"exited": 1, "exitcode": 1, "out-data": "", "err-data": "<no matches>\n"}])
+    c = Cluster(exec_status=_spooled(b"", exitcode=1, err="<no matches>\n"))
     assert c.provider().read_commands(None, Inst()) == []
 
 

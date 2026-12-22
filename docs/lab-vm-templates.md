@@ -175,7 +175,18 @@ qm set 8001 --ciuser student --cipassword 'PalestrixLab2026' --ipconfig0 ip=dhcp
 > scores every submission zero. Verify with `qm agent 8001 ping` **before**
 > converting.
 
-Boot it once, confirm the agent answers and `sshd` is up, then shut down and
+Boot it once, confirm the agent answers and `sshd` is up, then shut down.
+
+**Empty the machine ID last, after any boot.** It identifies a machine to DHCP.
+If the template keeps one, every clone shares it, and the DHCP server gives
+every running lab **the same IP address**. An empty file makes each clone
+generate its own:
+
+```sh
+virt-customize -a /dev/pve/vm-8001-disk-0 --truncate /etc/machine-id
+```
+
+Check it with two clones running at once: their addresses must differ. Then
 convert:
 
 ```sh
@@ -201,16 +212,14 @@ things, all from `labs/authoring/` in this repository:
   wipes the audit log and shell histories, and removes the student user's
   sudo.
 
-> **Owner review needed.** This recipe was written without access to the
-> cluster and has not been run. Build it on a test VMID first and check each
-> verification step below before relying on it.
+> Built and checked on the reference host (Proxmox VE 9.1.1) on 2026-12-22.
 
-Start from a fresh copy of the `debian12-min` disk (repeat the `qm create`,
-`qm importdisk` and `virt-customize` steps above with VMID `8003` and
-`--name debian12-author --memory 2048 --cores 2`), then add the authoring
-pieces. From a checkout of this repository on the Proxmox host:
+Start from a full copy of `debian12-min`, then add the authoring pieces. From a
+checkout of this repository on the Proxmox host:
 
 ```sh
+qm clone 8001 8003 --name debian12-author --full 1
+qm set 8003 --memory 2048 --cores 2
 virt-customize -a /dev/pve/vm-8003-disk-0 \
   --install auditd \
   --mkdir /usr/local/share/palestrix \
@@ -220,6 +229,8 @@ virt-customize -a /dev/pve/vm-8003-disk-0 \
   --upload labs/authoring/palestrix.rules:/etc/audit/rules.d/palestrix.rules \
   --run-command 'chmod 755 /usr/local/sbin/palestrix-manifest /usr/local/sbin/palestrix-seal' \
   --run-command 'chmod 640 /etc/audit/rules.d/palestrix.rules' \
+  --run-command 'chown -R root:root /usr/local/share/palestrix /usr/local/sbin /etc/audit/rules.d' \
+  --truncate /etc/machine-id \
   --link /lib/systemd/system/auditd.service:/etc/systemd/system/multi-user.target.wants/auditd.service
 qm set 8003 --ciuser student --cipassword 'PalestrixLab2026' --ipconfig0 ip=dhcp
 ```
@@ -237,13 +248,11 @@ qm agent 8098 ping                                   # the agent answers
 qm guest exec 8098 -- auditctl -l                    # shows the two palestrix rules
 qm guest exec 8098 -- /usr/local/sbin/palestrix-manifest | head
 # log in as student over SSH, run `cat /etc/hostname`, then:
-qm guest exec 8098 -- ausearch -k palestrix -i       # shows that execve
+qm guest exec 8098 -- ausearch -k palestrix --raw    # shows that execve
 ```
 
-Save that `ausearch -i` output as `backend/tests/fixtures/ausearch-sample.txt`
-(it replaces the synthetic sample the parser tests use today), including one
-command with a quoted argument containing a space. Then
-`qm stop 8098 && qm destroy 8098`, and convert the image:
+The clone needs `--net0 virtio,bridge=vmbr1,tag=<lab VLAN>` to get an address.
+Then `qm stop 8098 && qm destroy 8098`, and convert the image:
 
 ```sh
 qm template 8003
