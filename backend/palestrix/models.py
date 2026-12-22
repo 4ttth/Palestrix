@@ -901,3 +901,19 @@ class GradePassback(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(
         UTCDateTime(), nullable=True
     )
+
+
+class AuditEntry(Base):
+    """One change an administrator made through the data manager. Holds ids and
+    names, not references, so it outlives the people and records it is about."""
+
+    __tablename__ = "audit_entries"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    actor_id: Mapped[str] = mapped_column(String(32), index=True)
+    action: Mapped[str] = mapped_column(String(16))  # create|update|delete
+    table_name: Mapped[str] = mapped_column(String(64), index=True)
+    row_key: Mapped[str] = mapped_column(String(128))
+    row_title: Mapped[str] = mapped_column(String(256), default="")
+    changes: Mapped[dict] = mapped_column(JSON, default=dict)  # {field: [old, new]}
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

@@ -19,6 +19,7 @@ from .db import Base, engine
 from .api import (
     academy,
     admin,
+    data_admin,
     assignment_pages,
     authoring,
     auth,
@@ -206,6 +207,7 @@ def create_app() -> FastAPI:
     api.include_router(compete.router)
     api.include_router(sandbox.router)
     api.include_router(admin.router)
+    api.include_router(data_admin.router)
     api.include_router(plugins.router)
     api.include_router(webhooks.router)
     api.include_router(integrations.router)
