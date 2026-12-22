@@ -121,6 +121,8 @@ def check_host_memory(db: Session, provider, template: LabTemplate) -> None:
     what it was promised."""
     settings = get_settings()
     capacity = getattr(provider, "lab_memory_gb", None)
+    # Labs of another kind may run on another machine: count this provider's.
+    kinds = getattr(provider, "kinds", (template.kind,))
     if not callable(capacity) or not settings.host_reserved_ram_gb:
         return
     if db.get_bind().dialect.name == "postgresql":
@@ -135,7 +137,7 @@ def check_host_memory(db: Session, provider, template: LabTemplate) -> None:
         select(func.coalesce(func.sum(LabTemplate.ram_gb), 0))
         .select_from(Instance)
         .join(LabTemplate, LabTemplate.id == Instance.template_id)
-        .where(Instance.state.in_(ACTIVE_STATES))
+        .where(Instance.state.in_(ACTIVE_STATES), LabTemplate.kind.in_(kinds))
     )
     if used + template.ram_gb > limit:
         raise HTTPException(

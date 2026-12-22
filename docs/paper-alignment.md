@@ -12,7 +12,7 @@ paper's. Change either the paper or the platform wherever a row says **Differs**
 | Launch refused when the host's memory is spoken for; memory never overcommitted | 55 | `check_host_memory` |
 | Students see their place in line in the log stream | 55 | `orchestration/queue.py` |
 | Lab VMs: fixed memory, processor limit, lower weight than the platform | 55-56 | `proxmox_lab_cpuunits`, `proxmox_lab_cpulimit_per_vcpu` |
-| Containers: memory and processor limits, no traffic between containers | 49, 55 | `orchestration/docker.py` |
+| Containers: memory and processor limits, no traffic between containers | 49, 55 | `orchestration/docker.py`, on its own VM: [docker-lab-host.md](docker-lab-host.md) |
 | Reconciliation, so an orphaned machine cannot hold capacity | 50 | All adapters, Proxmox included |
 | Teacher launches labs for the section before an exam | 56 | Course manager, "Start a lab for the class" |
 | Palestras: append-only, daily caps, solve-scaled awards, first blood, streaks | 50 | `gamification.py` |

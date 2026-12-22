@@ -23,6 +23,7 @@ import { useToast } from "@/components/ui/toast";
 import { ConnectHelp } from "@/components/lab/ConnectHelp";
 import { api, ApiError } from "@/lib/api/client";
 import { useApi } from "@/lib/api/hooks";
+import { labEndpoint } from "@/lib/endpoint";
 import { cn } from "@/lib/utils";
 import { STATE_BADGE } from "../view";
 import type {
@@ -128,7 +129,7 @@ function MachinePanel({ s, base, onChanged }: { s: AuthoringSessionOut; base: Pa
   const [busy, setBusy] = useState<string | null>(null);
   const inst = s.instance;
   const running = inst?.state === "running";
-  const endpoint = running && inst?.host ? (inst.access_mode === "gui" ? `${inst.proto}://${inst.host}:${inst.port}` : `ssh student@${inst.host} -p ${inst.port}`) : null;
+  const endpoint = inst ? labEndpoint(inst) : null;
 
   async function act(name: string, fn: () => Promise<unknown>, after?: () => void) {
     setBusy(name);
@@ -173,7 +174,7 @@ function MachinePanel({ s, base, onChanged }: { s: AuthoringSessionOut; base: Pa
         </div>
         <div className="flex flex-wrap items-center gap-3 rounded-(--radius-input) border border-border bg-surface-2 px-3.5 py-2.5">
           <code className="min-w-0 flex-1 truncate font-mono text-[13px]">
-            {endpoint ?? (s.state === "provisioning" ? "Starting the VM…" : "The VM is not running.")}
+            {endpoint?.text ?? (s.state === "provisioning" ? "Starting the VM…" : "The VM is not running.")}
           </code>
           <ConnectHelp endpoint={endpoint} />
           {inst && (

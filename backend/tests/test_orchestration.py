@@ -194,6 +194,19 @@ def test_provision_failure_retries_once_then_fails(client, teacher, student):
 # -- Docker adapter against a recorded fake CLI ---------------------------------
 
 
+def _tar(files):
+    import io as _io
+    import tarfile
+
+    out = _io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        for name, body in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tar.addfile(info, _io.BytesIO(body))
+    return out.getvalue()
+
+
 class FakeDockerCli:
     """Stands in for the docker binary: records every invocation and answers
     from a small canned state machine."""
@@ -238,6 +251,8 @@ class FakeDockerCli:
             return cid + "\n"
         if cmd == "port":
             return "22/tcp -> 0.0.0.0:49155\n"
+        if cmd == "inspect" and "State.Running" in args[2]:
+            return "true\n"
         if cmd == "inspect":
             return self.containers.get(args[-1], "") + "\n"
         if cmd in ("stop", "rm"):
@@ -258,7 +273,8 @@ def test_docker_adapter_lifecycle(client, teacher, student):
 
     slug = f"dockerized:{uuid.uuid4().hex[:4]}"
     key = f"templates/{slug.replace(':', '_')}/bundle.tar.gz"
-    get_storage().put("lab-archives", key, _io.BytesIO(b"tar-bytes"), 9)
+    bundle = _tar({"Dockerfile": b"FROM alpine\nEXPOSE 22\n"})
+    get_storage().put("lab-archives", key, _io.BytesIO(bundle), len(bundle))
 
     db = SessionLocal()
     try:
@@ -287,7 +303,7 @@ def test_docker_adapter_lifecycle(client, teacher, student):
         assert instance.node.startswith("docker/")
         # The archive fed docker build as the stdin context.
         build = next(c for c in fake.calls if c[0][0] == "build")
-        assert build[1] == b"tar-bytes"
+        assert build[1] == bundle
         # The tenant network was created with the documented name.
         assert "net-test-tenant" in fake.networks
         run = next(c[0] for c in fake.calls if c[0][0] == "run")

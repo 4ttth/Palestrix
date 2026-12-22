@@ -1,10 +1,12 @@
 """Docker adapter: real containers from teacher archives.
 
-Drives the local ``docker`` CLI (works identically against Docker Engine and
-Docker Desktop, no daemon-socket portability problems). The archive a
-teacher uploaded at publish time is fed to ``docker build`` as the build
-context on stdin — Docker accepts a (gzipped) tar stream directly, so
-nothing is unpacked to disk.
+Drives the ``docker`` CLI (works identically against Docker Engine and
+Docker Desktop, no daemon-socket portability problems), either against the
+local daemon or, with PALESTRIX_DOCKER_HOST, against a separate machine over
+SSH — the arrangement to prefer, since lab containers are vulnerable on
+purpose (docs/docker-lab-host.md). The archive a teacher uploaded at publish
+time is fed to ``docker build`` as the build context on stdin, so nothing is
+unpacked to disk.
 
 Idempotency is by instance id: every container carries a
 ``palestrix.instance=<id>`` label, and provision/stop/destroy find their
@@ -19,9 +21,14 @@ for tests, which inject a fake in place of subprocess.
 
 from __future__ import annotations
 
+import io
 import logging
+import os
+import posixpath
 import subprocess
-from typing import Callable
+import tarfile
+import zipfile
+from typing import BinaryIO, Callable
 
 from ..config import get_settings
 from ..models import ACTIVE_STATES, Instance, InstanceState, Tenant
@@ -40,18 +47,122 @@ class DockerError(RuntimeError):
 
 def _subprocess_runner(args: list[str], input_bytes: bytes | None = None) -> str:
     settings = get_settings()
-    proc = subprocess.run(
-        [settings.docker_binary, *args],
-        input=input_bytes,
-        capture_output=True,
-        timeout=600,
-    )
+    env = {**os.environ, "DOCKER_HOST": settings.docker_host} if settings.docker_host else None
+    try:
+        proc = subprocess.run(
+            [settings.docker_binary, *args],
+            input=input_bytes,
+            capture_output=True,
+            timeout=600,
+            env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise DockerError(f"docker {args[0]} did not finish: {exc}") from exc
     if proc.returncode != 0:
         raise DockerError(
             f"docker {' '.join(args[:2])} failed: "
             f"{proc.stderr.decode(errors='replace').strip()}"
         )
     return proc.stdout.decode(errors="replace")
+
+
+# -- build archives ------------------------------------------------------------
+
+
+def _dockerfile_folder(names: list[str]) -> str:
+    """The folder holding the archive's Dockerfile ("" for the top). People
+    archive the project folder as often as its contents, so the one nearest
+    the top counts."""
+    folders = [
+        posixpath.dirname(posixpath.normpath(name))
+        for name in names
+        if posixpath.basename(name) == "Dockerfile"
+    ]
+    if not folders:
+        raise DockerError("the archive has no Dockerfile")
+    return min(folders, key=lambda f: (f.count("/") + 1 if f else 0, f))
+
+
+def _archive_folder(fh: BinaryIO) -> tuple[str, bool]:
+    """(Dockerfile's folder, whether the archive is a zip)."""
+    fh.seek(0)
+    if zipfile.is_zipfile(fh):
+        with zipfile.ZipFile(fh) as archive:
+            return _dockerfile_folder(archive.namelist()), True
+    fh.seek(0)
+    try:
+        with tarfile.open(fileobj=fh, mode="r:*") as tar:
+            return _dockerfile_folder([m.name for m in tar if m.isfile()]), False
+    except (tarfile.TarError, EOFError, OSError) as exc:
+        raise DockerError("the archive is not a readable .tar, .tar.gz or .zip file") from exc
+
+
+def build_context(data: bytes) -> bytes:
+    """What ``docker build -`` needs: a tar with the Dockerfile at its top.
+    An archive that already is one passes through untouched."""
+    fh = io.BytesIO(data)
+    folder, zipped = _archive_folder(fh)
+    if not folder and not zipped:
+        return data
+    prefix = f"{folder}/" if folder else ""
+
+    def inside(name: str) -> str | None:
+        name = posixpath.normpath(name)
+        return name[len(prefix):] if name.startswith(prefix) and name != "." else None
+
+    fh.seek(0)
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as tar:
+        if zipped:
+            with zipfile.ZipFile(fh) as archive:
+                for entry in archive.infolist():
+                    name = inside(entry.filename)
+                    if name is None or entry.is_dir():
+                        continue
+                    member = tarfile.TarInfo(name)
+                    member.size = entry.file_size
+                    member.mode = (entry.external_attr >> 16) & 0o777 or 0o644
+                    with archive.open(entry) as body:
+                        tar.addfile(member, body)
+        else:
+            with tarfile.open(fileobj=fh, mode="r:*") as source:
+                for member in source:
+                    name = inside(member.name)
+                    if name is None:
+                        continue
+                    if member.islnk():
+                        member.linkname = inside(member.linkname) or member.linkname
+                    member.name = name
+                    member.pax_headers = {}
+                    tar.addfile(member, source.extractfile(member) if member.isreg() else None)
+    return out.getvalue()
+
+
+# -- published ports -------------------------------------------------------------
+
+_PROTO_BY_PORT = {
+    22: "ssh", 2222: "ssh",
+    80: "http", 3000: "http", 5000: "http", 8000: "http", 8080: "http", 8888: "http",
+    443: "https", 8443: "https",
+    5900: "vnc", 5901: "vnc",
+}
+
+
+def pick_endpoint(port_output: str, gui: bool) -> tuple[str, int]:
+    """(protocol, published port) a student should use, from ``docker port``
+    lines such as "22/tcp -> 0.0.0.0:49155". A desktop lab prefers its screen,
+    any other lab its shell."""
+    found: dict[int, int] = {}
+    for line in port_output.splitlines():
+        inside, arrow, outside = line.partition(" -> ")
+        number, _, transport = inside.strip().partition("/")
+        if arrow and transport == "tcp":
+            found.setdefault(int(number), int(outside.rsplit(":", 1)[1]))
+    if not found:
+        raise DockerError("the image publishes no TCP port; add an EXPOSE line to its Dockerfile")
+    order = ("vnc", "https", "http", "ssh", "tcp") if gui else ("ssh", "https", "http", "vnc", "tcp")
+    inner = min(found, key=lambda p: (order.index(_PROTO_BY_PORT.get(p, "tcp")), p))
+    return _PROTO_BY_PORT.get(inner, "tcp"), found[inner]
 
 
 class DockerProvider:
@@ -69,9 +180,17 @@ class DockerProvider:
         return f"docker daemon reachable, server version {version or 'unknown'}"
 
     def lab_memory_gb(self) -> float:
-        """Memory the host has for labs, after the reserve."""
+        """Memory the Docker host has for labs, after its reserve."""
+        settings = get_settings()
+        reserve = settings.docker_reserved_ram_gb
         total = int(self._run(["info", "--format", "{{.MemTotal}}"]).strip())
-        return total / 2**30 - get_settings().host_reserved_ram_gb
+        return total / 2**30 - (settings.host_reserved_ram_gb if reserve is None else reserve)
+
+    def check_archive(self, fh: BinaryIO) -> None:
+        """Refuse at publish what could never build, rather than at the first
+        student's launch."""
+        _archive_folder(fh)
+        fh.seek(0)
 
     # -- helpers ---------------------------------------------------------------
 
@@ -99,7 +218,7 @@ class DockerProvider:
             if not settings.docker_allow_inter_container:
                 args += ["--opt", "com.docker.network.bridge.enable_icc=false"]
             tenant = db.get(Tenant, instance.tenant_id)
-            if tenant is not None and tenant.network_cidr:
+            if settings.docker_tenant_subnets and tenant is not None and tenant.network_cidr:
                 args += ["--subnet", tenant.network_cidr]
             self._run([*args, net])
             add_log(db, instance.id, f"network: created tenant-isolated bridge {net}")
@@ -109,14 +228,15 @@ class DockerProvider:
 
     def _ensure_image(self, db, instance, template) -> str:
         name, _, version = template.slug.partition(":")
-        image = f"palestrix/labs/{name}:{version or 'latest'}"
+        # The template id keeps a republished slug from reusing the old image.
+        image = "-".join(filter(None, [f"palestrix/labs/{name}:{version or 'latest'}", (template.id or "")[:8]]))
         if self._run(["images", "-q", image]).strip():
             add_log(db, instance.id, f"docker: image {image} found in local cache")
             return image
         if not template.archive_key:
             raise DockerError("container template has no build archive")
         bucket, _, key = template.archive_key.partition("/")
-        context = get_storage().get(bucket, key)
+        context = build_context(get_storage().get(bucket, key))
         add_log(db, instance.id, f"docker: building {image} from {template.archive_key}")
         self._run(["build", "-t", image, "-"], input_bytes=context)
         add_log(db, instance.id, f"docker: image {image} built", level="ok")
@@ -137,6 +257,9 @@ class DockerProvider:
         net = self._ensure_network(db, instance)
         image = self._ensure_image(db, instance, template)
 
+        # The limits are what the lab declared, the same figures admission and
+        # the tenant's quota count; the settings override them for every lab.
+        memory = settings.docker_memory_limit or f"{template.ram_gb or 1}g"
         cid = self._run(
             [
                 "run",
@@ -148,27 +271,36 @@ class DockerProvider:
                 "--network",
                 net,
                 "--memory",
-                settings.docker_memory_limit,
+                memory,
+                "--memory-swap",
+                memory,  # equal to --memory: no swap on top
                 "--cpus",
-                settings.docker_cpu_limit,
+                settings.docker_cpu_limit or str(template.cpu or 1),
                 "--cpu-shares",
                 str(settings.docker_cpu_shares),
+                "--pids-limit",
+                str(settings.docker_pids_limit),
+                "--cap-drop",
+                "NET_RAW",  # no spoofing a neighbour on the tenant bridge
                 "-P",  # publish exposed ports on ephemeral host ports
                 image,
             ]
         ).strip()
-        add_log(db, instance.id, f"container: started {cid[:12]}, healthcheck pending")
+        add_log(db, instance.id, f"container: started {cid[:12]}")
 
-        port = 0
-        for line in self._run(["port", cid]).splitlines():
-            # e.g. "22/tcp -> 0.0.0.0:49155"
-            if "->" in line:
-                port = int(line.rsplit(":", 1)[1])
-                break
+        if self._run(["inspect", "-f", "{{.State.Running}}", cid]).strip() != "true":
+            tail = self._run(["logs", "--tail", "5", cid]).strip()
+            self._run(["rm", "-f", cid])
+            raise DockerError(f"the container stopped as soon as it started. {tail}".strip())
+        try:
+            proto, port = pick_endpoint(self._run(["port", cid]), gui=template.access_mode == "gui")
+        except DockerError:
+            self._run(["rm", "-f", cid])
+            raise
         instance.node = f"docker/{cid[:12]}"
         instance.host = settings.docker_host_address
         instance.port = port
-        instance.proto = "vnc" if template.access_mode == "gui" else "ssh"
+        instance.proto = proto
         instance.state = InstanceState.running
         add_log(
             db,

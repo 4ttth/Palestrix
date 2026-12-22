@@ -48,6 +48,7 @@ import { API_ORIGIN, api, ApiError, readToken } from "@/lib/api/client";
 import { useApi } from "@/lib/api/hooks";
 import { useSession } from "@/lib/api/session";
 import { DEMO } from "@/lib/demo/api";
+import { labEndpoint } from "@/lib/endpoint";
 import { cn } from "@/lib/utils";
 import type {
   AnswerOut,
@@ -484,8 +485,7 @@ function LabAnswer({ q, answer, locked, instance, onChanged }: AnswerProps) {
     );
   }
   const running = instance.state === "running";
-  const gui = instance.access_mode === "gui";
-  const endpoint = running && instance.host ? (gui ? `${instance.proto}://${instance.host}:${instance.port}` : `ssh student@${instance.host} -p ${instance.port}`) : null;
+  const endpoint = labEndpoint(instance);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -500,7 +500,12 @@ function LabAnswer({ q, answer, locked, instance, onChanged }: AnswerProps) {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3 rounded-(--radius-input) border border-border bg-surface-2 px-3.5 py-2.5">
-        <code className="min-w-0 flex-1 truncate font-mono text-[13px]">{endpoint ?? "The connection appears once provisioning finishes."}</code>
+        <code className="min-w-0 flex-1 truncate font-mono text-[13px]">{endpoint?.text ?? "The connection appears once provisioning finishes."}</code>
+        {endpoint?.href && (
+          <a href={endpoint.href} target="_blank" rel="noreferrer noopener" className="text-[13px] text-accent hover:underline">
+            Open lab
+          </a>
+        )}
         <ConnectHelp endpoint={endpoint} />
         <Link href={`/labs/${instance.id}`} className="inline-flex items-center gap-1 text-[13px] text-accent hover:underline">
           Full lab view <ArrowSquareOut size={13} />

@@ -1,3 +1,4 @@
 # Guest-side scripts run inside Linux VMs: never check them out with CRLF.
 labs/authoring/* text eol=lf
 sandbox-coordinator/coordinator/guest_monitor.ps1 text eol=lf
+deploy/docker-lab-host/* text eol=lf
