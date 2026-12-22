@@ -84,7 +84,12 @@ function NavGroup({
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { user } = useSession();
-  const { data: instances } = useApi<InstanceOut[]>("/api/v1/instances");
+  const { data: instances, refetch: refetchInstances } = useApi<InstanceOut[]>("/api/v1/instances");
+  // The sidebar outlives page changes, so its count would go stale after a
+  // launch or a destroy.
+  useEffect(() => {
+    void refetchInstances();
+  }, [pathname, refetchInstances]);
 
   const alive = (instances ?? []).filter((i) => ALIVE.has(i.state));
   const current = alive[0]; // newest first from the API

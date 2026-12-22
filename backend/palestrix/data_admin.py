@@ -96,7 +96,8 @@ POLICIES: dict[str, Policy] = {
         # Labs
         Policy(m.LabTemplate, "Labs", "Lab templates", "title", locked=("archive_key", "audited", "created_at"), files=("archive_key",),
                choices={"kind": ("container", "vm"), "access_mode": ("no-gui", "gui")},
-               note="Container labs also need their build archive: publish those from the Courses page."),
+               note="Container labs also need their build archive: publish those from the Courses page. "
+                    "Deleting an authored lab here leaves its template VM on Proxmox."),
         Policy(m.Instance, "Labs", "Instances", "id", (U, D), "Launch a lab from its page.",
                locked=("template_id", "owner_id", "tenant_id", "state", "node", "host", "port", "proto", "created_at", "destroyed_at", "purpose"),
                note="Change the expiry to give someone more time. Stop a running lab before deleting its record."),
@@ -138,7 +139,8 @@ POLICIES: dict[str, Policy] = {
                locked=("owner_id", "url", "created_at")),
         Policy(m.WebhookDelivery, "Integrations", "Webhook deliveries", "event_type", (D,), HISTORY),
         Policy(m.PluginRecord, "Integrations", "Plugins", "plugin_id", (D,), "Turn plugins on and off on the Plugins page.", hidden=("config",)),
-        Policy(m.AuditEntry, "System", "Audit log", "action", (), "Nobody can change the audit log, administrators included."),
+        Policy(m.AuditEntry, "System", "Audit log", "row_title", (), "Nobody can change the audit log, administrators included.",
+               locked=("actor_id",), hidden=("actor_id",)),
     )
 }
 GROUPS = ("People", "Learning", "Labs", "Compete", "Community", "Sandbox", "Integrations", "System")

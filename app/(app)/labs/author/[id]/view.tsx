@@ -398,8 +398,8 @@ function RubricBuilder({ s, base, onSaved }: { s: AuthoringSessionOut; base: Pat
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={save} loading={busy} loadingLabel="Saving" disabled={!valid || !form.title.trim() || form.name.length < 3}>
-            Save lab
+          <Button onClick={save} loading={busy || s.state === "saving"} loadingLabel="Saving" disabled={!valid || !form.title.trim() || form.name.length < 3}>
+            {s.state === "saving" ? "Building the student VM. This takes a minute or two" : "Save lab"}
           </Button>
           <p className="text-[12px] text-muted">
             Students get the unsolved state, sealed: your commands and shell history are wiped and the student account has no sudo.

@@ -68,7 +68,7 @@ def test_create_read_update_delete_and_the_audit_trail(client, admin):
     with SessionLocal() as db:
         trail = db.query(AuditEntry).filter_by(row_key=course["id"]).order_by(AuditEntry.created_at).all()
     assert [e.action for e in trail] == ["create", "update", "delete"]
-    assert trail[1].changes == {"title": [f"Course {tag}", f"Renamed {tag}"]} and trail[1].actor_id == _id("admin1")
+    assert trail[1].changes == {"title": [f"Course {tag}", f"Renamed {tag}"]} and trail[1].actor_id == _id("admin1") and trail[1].actor == "admin1"
     assert client.delete(f"{URL}/audit_entries/{trail[0].id}", headers=admin).status_code == 409
 
 

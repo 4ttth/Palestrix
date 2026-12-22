@@ -54,7 +54,8 @@ def _permit(p: rules.Policy, action: str) -> None:
 
 
 def _audit(db: Session, principal: Principal, action: str, p: rules.Policy, key: str, title: str, changes: dict) -> None:
-    db.add(AuditEntry(actor_id=principal.user_id, action=action, table_name=p.model.__tablename__,
+    actor = db.get(User, principal.user_id)
+    db.add(AuditEntry(actor_id=principal.user_id, actor=actor.handle if actor else "", action=action, table_name=p.model.__tablename__,
                       row_key=str(key)[:128], row_title=title[:256], changes=changes))
 
 

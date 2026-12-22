@@ -914,6 +914,7 @@ class AuditEntry(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     actor_id: Mapped[str] = mapped_column(String(32), index=True)
+    actor: Mapped[str] = mapped_column(String(64), default="")  # handle at the time
     action: Mapped[str] = mapped_column(String(16))  # create|update|delete
     table_name: Mapped[str] = mapped_column(String(64), index=True)
     row_key: Mapped[str] = mapped_column(String(128))
