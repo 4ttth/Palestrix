@@ -50,7 +50,7 @@ class FakeVmProvider:
         self.calls.append(("delete_snapshot", vmid, name))
 
     def read_commands(self, db, instance):
-        return [{"serial": s, "argv": ["true"]} for s in self.audit_serials]
+        return [{"time": str(s), "serial": s, "argv": ["true"]} for s in self.audit_serials]
 
 
 @pytest.fixture()

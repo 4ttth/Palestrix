@@ -286,3 +286,16 @@ def test_missing_privilege_is_a_503_that_names_it(client, teacher, capvm, monkey
     monkeypatch.setattr(capvm, "snapshot", broken)
     assert client.post(f"{base}/capture/unsolved", headers=teacher).status_code == 502
     client.delete(base, headers=teacher)
+
+
+def test_commands_after_a_reboot_still_count(client, teacher, capvm):
+    """Audit serials restart when the VM does, as it does on resume."""
+    s = client.post("/api/v1/authoring/sessions", json={"title": "Rebooted"}, headers=teacher).json()
+    base = f"/api/v1/authoring/sessions/{s['id']}"
+    capvm.events = [{"serial": 141, "time": "1000.5", "argv": ["vim", "/etc/motd"]}]
+    assert client.post(f"{base}/capture/unsolved", headers=teacher).status_code == 200
+    capvm.events += [{"serial": 64, "time": "2000.0", "argv": ["cat", "hello.txt"]}]
+    assert client.post(f"{base}/capture/solved", headers=teacher).status_code == 200
+    rows = client.get(f"{base}/candidates", headers=teacher).json()
+    assert [r["argv"] for r in rows if r["kind"] == "command"] == [["cat", "hello.txt"]]
+    client.delete(base, headers=teacher)

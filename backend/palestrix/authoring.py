@@ -109,6 +109,13 @@ def resume(db: Session, session: AuthoringSession) -> None:  # also reopens a sa
     touch(session)
 
 
+def _event_key(event: dict) -> tuple[float, int]:
+    """Orders audit events. The serial alone does not: it restarts at every
+    boot, so commands run after a resume or a rollback would sort before the
+    ones from the previous boot."""
+    return float(event.get("time") or 0), int(event.get("serial", 0))
+
+
 def _audit_activity(provider, db: Session, session: AuthoringSession, instance: Instance) -> bool:
     """True when the guest's audit log has grown since the last look. The first
     look only records a baseline. Any probe failure counts as no activity."""
@@ -120,7 +127,7 @@ def _audit_activity(provider, db: Session, session: AuthoringSession, instance: 
     except Exception as exc:  # noqa: BLE001
         logger.info("authoring %s: audit probe failed: %s", session.id, exc)
         return False
-    top = max((e.get("serial", 0) for e in events), default=0)
+    top = int(max((_event_key(e) for e in events), default=(0, 0))[0])
     previous = session.activity_serial
     session.activity_serial = top
     return previous is not None and top > previous
@@ -187,7 +194,9 @@ def _snapshot_fresh(provider, vmid: int, name: str, description: str) -> None:
 def _manifest(provider, vmid: int) -> dict:
     from .grading.authoring import parse_manifest
 
-    code, out, err = provider.agent_exec(vmid, [MANIFEST], timeout=900)
+    # Megabytes of paths: use the provider's bulk transfer where it has one.
+    run = getattr(provider, "agent_exec_large", provider.agent_exec)
+    code, out, err = run(vmid, [MANIFEST], timeout=900)
     if code != 0:
         raise RuntimeError(f"palestrix-manifest failed ({code}): {(err or out)[:200]}")
     return parse_manifest(out)
@@ -202,7 +211,7 @@ def capture_unsolved(db: Session, session: AuthoringSession) -> None:
     _snapshot_fresh(provider, vmid, "unsolved", "PalestrIX authoring: what students start from")
     session.unsolved_manifest = _manifest(provider, vmid)
     events = provider.read_commands(db, instance)
-    session.audit_mark = str(max((e.get("serial", 0) for e in events), default=0))
+    session.audit_mark = "{}:{}".format(*max(map(_event_key, events), default=(0.0, 0)))
     session.solved_manifest = None
     session.commands = []
     session.candidates = []
@@ -223,8 +232,9 @@ def capture_solved(db: Session, session: AuthoringSession) -> None:
     vmid = provider.vmid_for(instance)
     _snapshot_fresh(provider, vmid, "solved", "PalestrIX authoring: the answer key")
     session.solved_manifest = _manifest(provider, vmid)
-    mark = int(session.audit_mark or 0)
-    events = [e for e in provider.read_commands(db, instance) if int(e.get("serial", 0)) > mark]
+    stamp, _, serial = (session.audit_mark or "0:0").partition(":")
+    mark = (float(stamp), int(serial or 0))
+    events = [e for e in provider.read_commands(db, instance) if _event_key(e) > mark]
     session.commands = events
     rows = filter_noise(diff_manifests(session.unsolved_manifest, session.solved_manifest))
     session.candidates = with_ids(rows + command_candidates(events))

@@ -477,6 +477,17 @@ below carries a dated entry.
 Newest first. One entry per session: what changed, what was verified, what is
 now blocked.
 
+### 2026-12-22 — Lab authoring on the reference host
+
+- Built `debian12-author` (VMID 8003) and ran the whole flow on Proxmox VE
+  9.1.1 with the app's own code, calls relayed through `pvesh`.
+- Six defects found and fixed, listed in HANDOFF.md. The serious ones: a
+  sealed lab still let students become root (breaks D7), quoted arguments were
+  truncated, and commands after a resume were dropped.
+- D2 as built: `ausearch --raw`, not `-i`, which does not quote.
+- Also found: clones of the live `debian12-min` share a machine ID and get the
+  same IP address. Fixed the same day, and the recipe now covers it.
+
 ### 2026-12-22 — VirtualBox demo adapter (W5.1, W5.2, W5.4, W5.5)
 
 - `orchestration/virtualbox.py`, off by default, with an injectable runner.

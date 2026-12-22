@@ -437,7 +437,9 @@ class AuthoringSession(Base):
     scheme_id: Mapped[str | None] = mapped_column(ForeignKey("grading_schemes.id"), nullable=True)
     # The snapshot the idle pass took before stopping; pruned after a resume.
     idle_snapshot: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Highest audit serial seen by the idle pass: a growing log is activity.
+    # Time (epoch seconds) of the newest audit event the idle pass has seen: a
+    # growing log is activity. Named for the serial it used to hold; serials
+    # restart at every boot.
     activity_serial: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The pending Save request (roadmap M8), read by the queued save job.
     save_request: Mapped[dict | None] = mapped_column(JSON, nullable=True)
