@@ -29,7 +29,7 @@ import httpx
 
 from ..config import get_settings
 from ..models import InstanceState
-from ..providers import MissingPrivilege, add_log, connect_script
+from ..providers import MissingPrivilege, add_log, connect_script, expire_missing, running_labs
 from ..tls import client_verify
 
 logger = logging.getLogger("palestrix.proxmox")
@@ -462,10 +462,9 @@ class ProxmoxProvider:
         instance is over is removed, and a running instance whose VM is gone is
         expired so it stops holding quota. A VM this database never heard of is
         left alone: it may belong to another deployment on the same node."""
-        from sqlalchemy import select
+        from ..models import ACTIVE_STATES, Instance
 
-        from ..models import ACTIVE_STATES, Instance, LabTemplate
-
+        expected = running_labs(db, self.kinds)
         vms = self._get(f"/nodes/{self._node}/qemu")
         if vms is None:
             return
@@ -477,13 +476,7 @@ class ProxmoxProvider:
             logger.warning("reconcile: removing orphan VM %s (vmid %s)", name, vmid)
             self._remove_vmid(vmid)
             add_log(db, name, f"reconcile: leftover VM {vmid} removed", level="warn")
-        running = select(Instance).join(LabTemplate, LabTemplate.id == Instance.template_id).where(
-            Instance.state == InstanceState.running, LabTemplate.kind.in_(self.kinds), Instance.purpose == "lab"
-        )
-        for row in db.scalars(running).all():
-            if row.id not in names:
-                add_log(db, row.id, "reconcile: VM missing; marking expired", level="warn")
-                row.state = InstanceState.expired
+        expire_missing(db, expected, names, "VM")
 
     # -- authoring calls (roadmap M5) ----------------------------------------------
 

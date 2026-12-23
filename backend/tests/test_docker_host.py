@@ -135,6 +135,37 @@ def test_a_web_lab_gets_an_address_and_the_size_it_declared(client, teacher):
     assert run[-1].endswith(f":1.0-{template_id[:8]}")
 
 
+def test_a_lab_that_starts_during_a_reconcile_pass_is_left_alone(client, teacher):
+    """The first Track A run lost two labs to this, a second after they started."""
+    with SessionLocal() as db:
+        owner = db.query(User.id).first()[0]
+        template = LabTemplate(slug=f"race-{uuid.uuid4().hex[:6]}:1.0", title="Race", kind="container", owner_id=owner)
+        db.add(template)
+        db.flush()
+
+        def lab(state):
+            row = Instance(id=f"lab-{uuid.uuid4().hex[:6]}", template_id=template.id, owner_id=owner,
+                           tenant_id="test-tenant", state=state)
+            db.add(row)
+            db.flush()
+            return row
+
+        gone, starting = lab(InstanceState.running), lab(InstanceState.provisioning)
+
+        class Racing(Cli):
+            def __call__(self, args, input_bytes=None):
+                if args[0] == "ps":  # listed while it was not there yet
+                    starting.state = InstanceState.running
+                    db.flush()
+                    return ""
+                return super().__call__(args)
+
+        DockerProvider(runner=Racing()).reconcile(db)
+        assert starting.state is InstanceState.running
+        assert gone.state is InstanceState.expired and gone.destroyed_at is not None
+        db.rollback()
+
+
 def test_the_isolation_probe_runs_inside_the_lab(client):
     class Lab(Cli):
         answer = "open\n"

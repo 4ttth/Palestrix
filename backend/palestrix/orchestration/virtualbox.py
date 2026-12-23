@@ -27,11 +27,10 @@ import subprocess
 import time
 from typing import Callable
 
-from sqlalchemy import select
 
 from ..config import get_settings
-from ..models import ACTIVE_STATES, Instance, InstanceState, LabTemplate
-from ..providers import add_log
+from ..models import ACTIVE_STATES, Instance, InstanceState
+from ..providers import add_log, expire_missing, running_labs
 
 logger = logging.getLogger("palestrix.virtualbox")
 
@@ -205,6 +204,7 @@ class VirtualBoxProvider:
         """Remove lab clones whose instance is over, and expire running rows
         whose VM is gone. Only names shaped like an instance id are ours: a VM
         someone happened to call ``palestrix-something`` is left alone."""
+        expected = running_labs(db, self.kinds)
         present = set(self._names())
         for vm in sorted(present):
             if not re.fullmatch(re.escape(PREFIX) + r"lab-\d+", vm):
@@ -214,10 +214,4 @@ class VirtualBoxProvider:
             if row is not None and row.state not in ACTIVE_STATES:
                 logger.warning("reconcile: removing orphan VM %s", vm)
                 self._remove(vm)
-        running = select(Instance).join(LabTemplate, LabTemplate.id == Instance.template_id).where(
-            Instance.state == InstanceState.running, LabTemplate.kind.in_(self.kinds)
-        )
-        for row in db.scalars(running).all():
-            if PREFIX + row.id not in present:
-                add_log(db, row.id, "reconcile: VM missing; marking expired", level="warn")
-                row.state = InstanceState.expired
+        expire_missing(db, expected, {name.removeprefix(PREFIX) for name in present}, "VM")

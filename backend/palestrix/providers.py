@@ -148,6 +148,37 @@ def add_log(db: "Session", instance_id: str, msg: str, level: str = "info") -> N
         db.commit()
 
 
+def running_labs(db: "Session", kinds: tuple[str, ...]) -> list[str]:
+    """Ids of the labs a provider should find running. A reconcile pass must
+    ask this BEFORE it lists the real machines: asked afterwards, a lab that
+    started in between looks like one that vanished, and is taken away from the
+    student who just got it."""
+    from sqlalchemy import select
+
+    from .models import Instance, InstanceState, LabTemplate
+
+    return list(db.scalars(
+        select(Instance.id).join(LabTemplate, LabTemplate.id == Instance.template_id).where(
+            Instance.state == InstanceState.running, LabTemplate.kind.in_(kinds), Instance.purpose == "lab"
+        )
+    ))
+
+
+def expire_missing(db: "Session", expected: list[str], present, what: str) -> None:
+    """Release the quota of labs whose machine is gone (the "node dies" policy)."""
+    from .models import Instance, InstanceState, utcnow
+
+    for iid in expected:
+        if iid in present:
+            continue
+        row = db.get(Instance, iid, populate_existing=True)
+        if row is None or row.state is not InstanceState.running:
+            continue  # ended properly while we were looking
+        add_log(db, iid, f"reconcile: {what} missing; marking expired", level="warn")
+        row.state = InstanceState.expired
+        row.destroyed_at = utcnow()
+
+
 def connect_script(host: str, port: int) -> str:
     """Shell that prints "open" when a TCP connection succeeds. Labs differ in
     what they ship, so it takes bash or netcat, whichever is there."""

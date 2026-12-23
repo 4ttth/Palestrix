@@ -186,6 +186,22 @@ def test_the_multitenant_scenario_confirms_isolation(bench, monkeypatch, reaches
     assert (not found) if problem is None else any(problem in p for p in found)
 
 
+def test_a_lab_that_ended_early_invalidates_its_replicate(bench, monkeypatch):
+    monkeypatch.setattr(bench, "wait_idle", lambda baseline: {"verified": True})
+    original = Harness._timings
+    seen = []
+
+    def one_cut_short(self, row):
+        out = original(self, row)
+        seen.append(out["instance_id"])
+        return {**out, "reclamation_s": None} if len(seen) == 1 else out
+
+    monkeypatch.setattr(Harness, "_timings", one_cut_short)
+    bench.ensure_accounts()
+    rep = bench.replicate("single-concurrent", 1, 1, {})
+    assert f"1 lab(s) ended before their time limit: {seen[0]}" in rep["problems"]
+
+
 def test_an_interrupted_run_resumes_without_repeating(bench, monkeypatch):
     done = []
     original = Harness.replicate
